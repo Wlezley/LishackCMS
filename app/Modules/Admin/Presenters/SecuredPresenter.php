@@ -33,8 +33,10 @@ class SecuredPresenter extends BasePresenter
     {
         parent::startup();
 
+        $user = $this->getUser();
+
         // TODO: TRANSLATE FLASH MESSAGES !!!
-        if (!$this->user->isLoggedIn() && $this->presenter->getName() !== 'Admin:Sign') {
+        if (!$user->isLoggedIn() && $this->getPresenter()->getName() !== 'Admin:Sign') {
             if ($this->isAjax()) {
                 $this->flashMessage('Přístup odepřen: Uživatel se odhlásil', 'danger');
             }
@@ -42,23 +44,23 @@ class SecuredPresenter extends BasePresenter
             $this->redirect('Sign:in');
         }
 
-        if ($this->user->isLoggedIn()) {
-            $userData = $this->userRepository->getById((int) $this->user->getId()); // TODO: remove re-typecast... It's INSECURE as f*ck HERE !!!
-
-            if ($userData === null || $userData->isDeleted() || !$userData->isEnabled()) {
-                $this->user->logout(true);
-                $this->flashMessage('Uživatel byl odhlášen', 'danger');
-                $this->redirect('Sign:in');
+        if ($user->isLoggedIn()) {
+            $userId = $user->getId();
+            if ($userId === null) {
+                $this->logout('Uživatel byl odhlášen: Chybné ID');
             }
 
-            if ($this->user->getIdentity()?->getData()['role'] !== $userData->getRole()->value) {
-                $this->user->logout(true);
-                $this->flashMessage('Uživatel byl odhlášen: Změna role', 'danger');
-                $this->redirect('Sign:in');
+            $userData = $this->userRepository->getById((int) $userId);
+            if ($userData === null || $userData->isDeleted() || !$userData->isEnabled()) {
+                $this->logout('Uživatel byl odhlášen');
+            }
+
+            if ($user->getIdentity()?->getData()['role'] !== $userData->getRole()->value) {
+                $this->logout('Uživatel byl odhlášen: Změna role');
             }
         }
 
-        $this->userRole = new UserRole($this->user);
+        $this->userRole = new UserRole($user);
     }
 
     public function afterRender(): void
@@ -69,11 +71,21 @@ class SecuredPresenter extends BasePresenter
             $userIdentity = $this->getUser()->getIdentity();
             Assert::notNull($userIdentity, 'User identity is null.');
 
-            $this->template->userData = $userIdentity->getData();
-//            $this->getTemplate()->userData = $userIdentity->getData(); // TODO: Check if this works, instead of above
+            $this->getTemplate()->userData = $userIdentity->getData();
         } catch (\Exception $e) {
             // TODO: Log error or handle it gracefully
         }
+    }
+
+    private function logout(?string $message): never
+    {
+        $this->getUser()->logout(true);
+
+        if ($message !== null) {
+            $this->flashMessage($message, 'danger');
+        }
+
+        $this->redirect('Sign:in');
     }
 
     // ##########################################
