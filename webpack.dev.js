@@ -1,8 +1,8 @@
 const path = require('path');
 const webpack = require('webpack');
 const MiniCssExtractPlugin = require("mini-css-extract-plugin");
-const SVGSpritemapPlugin = require("svg-spritemap-webpack-plugin");
-const { CleanWebpackPlugin } = require('clean-webpack-plugin');
+const RemoveEmptyScriptsPlugin = require('webpack-remove-empty-scripts');
+const SvgSpritePlugin = require("./webpack.plugin.sprite");
 
 module.exports = {
   mode: 'development',
@@ -57,26 +57,14 @@ module.exports = {
       "window.jQuery": "jquery",
       jQuery: "jquery"
     }),
-    new SVGSpritemapPlugin("www/assets/website/icons/**/*.svg", {
-      output: {
-        filename: "../images/icons.svg"
-      },
-      sprite: {
-        prefix: false,
-        generate: {
-          title: false
-        }
-      }
+    new SvgSpritePlugin({
+      iconsDir: 'www/assets/website/icons',
+      outFile: 'www/assets/website/images/icons.svg'
     }),
+    new RemoveEmptyScriptsPlugin(),
     new MiniCssExtractPlugin({
       filename: '[name].css',
       chunkFilename: '[name].css'
-    }),
-    new CleanWebpackPlugin({
-      cleanStaleWebpackAssets: false,
-      cleanOnceBeforeBuildPatterns: ['scripts.min.js', 'styles-main.css', 'styles-print.css'],
-      protectWebpackAssets: false,
-      cleanAfterEveryBuildPatterns: ['styles-main.min.js', 'styles-print.min.js']
     })
   ]
 };

@@ -1,22 +1,13 @@
-const FileManagerPlugin = require('filemanager-webpack-plugin');
+const fs = require('fs');
+const path = require('path');
 
-module.exports = {
-  mode: 'production',
-  performance: { },
-  entry: { },
-  output: { },
-  module: { },
-  plugins: [
-    new FileManagerPlugin({
-      events: {
-        onEnd: {
-          delete: [
-            './www/assets/admin/dist',
-            './www/assets/tinymce-bundle/dist',
-            './www/assets/website/dist'
-          ],
-        },
-      },
-    }),
-  ]
-};
+const dirs = [
+  'www/assets/admin/dist',
+  'www/assets/tinymce-bundle/dist',
+  'www/assets/website/dist',
+];
+
+for (const dir of dirs) {
+  fs.rmSync(path.resolve(__dirname, dir), { recursive: true, force: true });
+}
+console.log('Dist folders dropped.');
