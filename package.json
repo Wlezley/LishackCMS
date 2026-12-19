@@ -59,5 +59,8 @@
     "build:all:dev": "webpack --config webpack.dev.js && webpack --config webpack.admin.js --mode development && webpack --config webpack.tinymce.js --mode development",
     "drop:dist": "webpack --config webpack.drop.dist.js",
     "drop:cache": "webpack --config webpack.drop.cache.js"
+  },
+  "allowScripts": {
+    "@parcel/watcher@2.6.0": true
   }
 }
