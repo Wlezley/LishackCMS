@@ -4,6 +4,7 @@
     <config name="installed_paths" value="vendor/slevomat/coding-standard"/>
     <arg value="p"/>
     <arg name="colors"/>
+    <arg name="extensions" value="php"/>
     <file>app</file>
     <file>bin</file>
     <file>tests</file>
