@@ -4,38 +4,34 @@ declare(strict_types=1);
 
 namespace App\Models\Translation;
 
-use App\Dto\Localization\LanguageDto;
+use App\Entity\Language\Language;
+use App\Entity\Language\LanguageRepositoryInterface;
 use App\Exception\TranslatorException;
-use App\Models\Config\ConfigManager;
-use Nette\Database\Explorer;
 use Webmozart\Assert\Assert;
 use Webmozart\Assert\InvalidArgumentException;
 
 class LanguageService
 {
-    public const string TABLE_NAME = 'lang';
-
-    /** @var array<string, LanguageDto> */
+    /** @var array<string, Language> */
     private array $languages = [];
 
-    /** @var string Currently selected language */
-    private string $currentLanguage;
+    private Language $defaultLanguage;
+
+    private Language $currentLanguage;
 
     public function __construct(
-        private readonly Explorer $db,
-        private readonly ConfigManager $configManager,
+        private readonly LanguageRepositoryInterface $languageRepository,
     ) {
         $this->load();
-        $this->currentLanguage = $this->getDefaultLanguage(); // Bootup default language
+        $this->defaultLanguage = $this->languageRepository->findDefault();
+        $this->currentLanguage = $this->defaultLanguage; // Current language default to the default language
     }
 
     private function load(): void
     {
         if (empty($this->languages)) {
-            foreach ($this->db->table(self::TABLE_NAME)->fetchAll() as $row) {
-                $languageDto = LanguageDto::fromEntity($row);
-                $languageCode = $languageDto->lang;
-                $this->languages[$languageCode] = $languageDto;
+            foreach ($this->languageRepository->findAll() as $language) {
+                $this->languages[$language->getCode()] = $language;
             }
         }
     }
@@ -64,19 +60,24 @@ class LanguageService
     }
 
     /**
+     * @param string|null $languageCode Language code or null for the default language.
      * @throws TranslatorException If language is not found.
      */
-    public function getLanguage(string $languageCode): LanguageDto
+    public function getLanguage(?string $languageCode): Language
     {
+        if ($languageCode === null) {
+            return $this->getDefaultLanguage();
+        }
+
         $this->assertLanguageExists($languageCode);
         return $this->languages[$languageCode];
     }
 
-    /** @return array<string, LanguageDto> */
+    /** @return array<string, Language> */
     public function getAvailableLanguages(bool $enabledOnly = true): array
     {
         return $enabledOnly
-            ? array_filter($this->languages, fn($languageDto) => $languageDto->enabled)
+            ? array_filter($this->languages, fn($language) => $language->isEnabled())
             : $this->languages;
     }
 
@@ -87,34 +88,29 @@ class LanguageService
      */
     public function getLanguageNames(bool $enabledOnly = true): array
     {
-        $names = [];
         $languages = $this->getAvailableLanguages($enabledOnly);
 
-        foreach ($languages as $languageCode => $languageDto) {
-            $names[$languageCode] = $languageDto->name;
+        $names = [];
+        foreach ($languages as $language) {
+            $names[$language->getCode()] = $language->getName();
         }
 
         return $names;
     }
 
-    /**
-     * Returns the default language code.
-     *
-     * @param string|null $fallback Fallback language code if default is not found, defaults to config value
-     */
-    public function getDefaultLanguage(?string $fallback = null): string
+    public function getDefaultLanguage(): Language
     {
-        foreach ($this->languages as $languageCode => $languageDto) {
-            if ($languageDto->default) {
-                return $languageCode;
-            }
-        }
+        return $this->defaultLanguage;
+    }
 
-        if ($fallback === null) {
-            return $this->configManager->get('DEFAULT_LANG') ?? 'en';
-        }
+    public function getCurrentLanguage(): Language
+    {
+        return $this->currentLanguage;
+    }
 
-        return $fallback;
+    public function switchLanguage(Language $language): void
+    {
+        $this->currentLanguage = $language;
     }
 
     /**
@@ -124,25 +120,17 @@ class LanguageService
      * @throws InvalidArgumentException If no secondary language is found
      *
      * @todo Secondary language must be configurable
+     * @todo Move to LanguageRepository
+     * @todo Remove fallback parameter
      */
     public function getSecondaryLanguage(string $fallback = 'en'): string
     {
-        foreach ($this->languages as $languageCode => $languageDto) {
-            if (!$languageDto->default && $languageDto->enabled) {
-                return $languageCode;
+        foreach ($this->languages as $language) {
+            if (!$language->isDefault() && $language->isEnabled()) {
+                return $language->getCode();
             }
         }
 
         return $fallback;
-    }
-
-    public function getCurrentLanguage(): string
-    {
-        return $this->currentLanguage;
-    }
-
-    public function setCurrentLanguage(string $currentLanguage): void
-    {
-        $this->currentLanguage = $currentLanguage;
     }
 }

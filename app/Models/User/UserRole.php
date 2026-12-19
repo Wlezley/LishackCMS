@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models\User;
 
+use App\Enum\UserRoleEnum;
 use Nette\Security\User as NetteUser;
 use Webmozart\Assert\Assert;
 use Webmozart\Assert\InvalidArgumentException;
@@ -11,7 +12,7 @@ use Webmozart\Assert\InvalidArgumentException;
 class UserRole
 {
     /** @var array<int,string> List of user roles */
-    public const array USER_ROLES = [
+    public const array USER_ROLES = [ // TODO: Use UserRoleEnum
         0 => 'guest',
         1 => 'user',
         2 => 'redactor',
@@ -19,7 +20,7 @@ class UserRole
         4 => 'admin',
     ];
 
-    public const string DEFAULT_ROLE = 'user';
+    public const string DEFAULT_ROLE = UserRoleEnum::User->value;
 
     public int $level;
 

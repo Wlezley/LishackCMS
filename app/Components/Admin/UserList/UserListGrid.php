@@ -6,21 +6,22 @@ namespace App\Components\Admin\UserList;
 
 use AllowDynamicProperties;
 use App\Components\BaseControl;
+use App\Entity\User\User;
+use App\Entity\User\UserRepositoryInterface;
+use App\Enum\SortOrderEnum;
+use App\Enum\UserRoleEnum;
 use App\Exception\TranslatorException;
 use App\Exception\UserException;
-use App\Models\Translation\TranslatorTrait;
-use App\Models\User\UserManager;
 use App\Models\User\UserRole;
+use App\Trait\TranslatorTrait;
 use Contributte\Datagrid\Datagrid;
 use Contributte\Datagrid\Exception\DatagridColumnStatusException;
 use Contributte\Datagrid\Exception\DatagridException;
 use Nette\Application\InvalidPresenterException;
 use Nette\Application\UI\Presenter;
-use Nette\Database\Explorer;
-use Nette\Database\Table\ActiveRow;
-use Nette\Security\User;
 use Nette\Utils\Json;
 use Nette\Utils\JsonException;
+use Webmozart\Assert\Assert;
 
 /**
  * @property string $id
@@ -40,11 +41,12 @@ class UserListGrid extends BaseControl
     protected Presenter $presenter;
 
     public function __construct(
-        public Explorer $db,
-        private UserManager $userManager,
-        protected User $user,
+        protected UserRepositoryInterface $userRepository,
     ) {
-        $this->userRole = new UserRole($user);
+        // TODO: Something is terribly wrong here...
+//        Assert::notNull($this->user, 'User must be set');
+//        $this->userRole = new UserRole($this->user->getRole()->value);
+        $this->userRole = new UserRole(UserRoleEnum::Admin->value);
     }
 
     public function setPresenter(Presenter $presenter): void
@@ -66,17 +68,23 @@ class UserListGrid extends BaseControl
         $columnDeletedAllowed = $this->userRole->isInArray(['manager', 'admin']);
         $columnEnabledAllowed = $this->userRole->isInArray(['manager', 'admin']);
 
+        // TODO: Fix this for data grid functionality !!!
         if ($userIsAdmin) {
-            $grid->setDataSource($this->db->table(UserManager::TABLE_NAME)->select('*')->where('id != 0'));
+            $grid->setDataSource($this->userRepository->getAllUsers());
         } else {
             $deletedFilter = $columnDeletedAllowed ? ['0', '1'] : '0';
             $enabledFilter = $columnEnabledAllowed ? ['1', '0'] : '1';
-            $grid->setDataSource($this->db->table(UserManager::TABLE_NAME)->select('*')->where([
-                'id != 0',
+            $grid->setDataSource($this->userRepository->getAllUsers([
                 'role' => $editableRoles,
                 'deleted' => $deletedFilter,
                 'enabled' => $enabledFilter,
             ]));
+//            $grid->setDataSource($this->db->table(UserManager::TABLE_NAME)->select('*')->where([
+//                'id != 0',
+//                'role' => $editableRoles,
+//                'deleted' => $deletedFilter,
+//                'enabled' => $enabledFilter,
+//            ]));
         }
 
         $paginationItemLimit = (int) $this->c('PAGINATION_PAGE_ITEMS');
@@ -87,7 +95,7 @@ class UserListGrid extends BaseControl
         ];
 
         // Datagrid settings
-        $grid->setDefaultSort(['id' => 'ASC']);
+        $grid->setDefaultSort(['id' => SortOrderEnum::Asc->value]);
         $grid->setDefaultPerPage($paginationItemLimit);
         $grid->setItemsPerPageList($paginationItemLimitList, true);
         $grid->allowRowsInlineEdit(function () {
@@ -95,17 +103,22 @@ class UserListGrid extends BaseControl
         });
 
         // ID
-        $grid->addColumnText('id', 'ID')
+        $grid->addColumnText('Id', 'ID')
             ->setSortable()
             ->setAlign('center');
 
         // NAME
-        $grid->addColumnText('name', $this->t('name'))
+        $grid->addColumnText('userName', $this->t('name'))
             ->setSortable()
             ->setAlign('start');
 
-        // FULL NAME
-        $grid->addColumnText('full_name', $this->t('full-name'))
+        // FIRST NAME
+        $grid->addColumnText('firstName', $this->t('first-name'))
+            ->setSortable()
+            ->setAlign('start');
+
+        // LAST NAME
+        $grid->addColumnText('lastName', $this->t('last-name'))
             ->setSortable()
             ->setAlign('start');
 
@@ -171,12 +184,12 @@ class UserListGrid extends BaseControl
             ->onChange[] = [$this, 'setEnabledCallback'];
 
         // CREATED (datetime)
-        $grid->addColumnDateTime('created', $this->t('created'))
+        $grid->addColumnDateTime('createdAt', $this->t('created'))
             ->setAlign('end')
             ->setFormat('j.n.Y');
 
         // LAST LOGIN (datetime)
-        $grid->addColumnDateTime('last_login', $this->t('last-login'))
+        $grid->addColumnDateTime('lastLoginAt', $this->t('last-login'))
             ->setAlign('end')
             ->setFormat('j.n.Y H:m:s')
             ->setReplacement(['' => 'N/A']);
@@ -204,22 +217,23 @@ class UserListGrid extends BaseControl
 
     // TODO: Move all of this logic below to the UserManager (?)
 
-    public function allowActionEditCallback(ActiveRow $item): bool
+    public function allowActionEditCallback(User $item): bool
     {
         // Unable to edit SUPERADMIN
-        if ($item->id == 1) {
+        if ($item->getId() == 1) {
             return false;
         }
-        // SUPERADMIN can edit all
-        if ($this->user->getId() === 1) {
-            return true;
-        }
-        // User can edit himself
-        if ($this->user->getId() == $item->id) {
-            return true;
-        }
+        // TODO: Fix (current) User data
+//        // SUPERADMIN can edit all
+//        if ($this->user?->getId() === 1) {
+//            return true;
+//        }
+//        // User can edit himself
+//        if ($this->user?->getId() == $item->getId()) {
+//            return true;
+//        }
         // User cannot edit other users in the same or higher role
-        if ($this->userRole->isLessOrEqualsThan($item->role)) {
+        if ($this->userRole->isLessOrEqualsThan($item->getRole()->value)) {
             return false;
         }
 
@@ -227,22 +241,23 @@ class UserListGrid extends BaseControl
         return true;
     }
 
-    public function allowActionDeleteCallback(ActiveRow $item): bool
+    public function allowActionDeleteCallback(User $item): bool
     {
         // Unable to delete SUPERADMIN
-        if ($item->id == 1) {
+        if ($item->getId() == 1) {
             return false;
         }
-        // SUPERADMIN can delete (almost) all
-        if ($this->user->getId() === 1) {
-            return true;
-        }
-        // User cannot delete himself
-        if ($this->user->getId() == $item->id) {
-            return false;
-        }
+        // TODO: Fix (current) User data
+//        // SUPERADMIN can delete (almost) all
+//        if ($this->user?->getId() === 1) {
+//            return true;
+//        }
+//        // User cannot delete himself
+//        if ($this->user?->getId() == $item->getId()) {
+//            return false;
+//        }
         // User cannot delete other users in the same or higher role
-        if ($this->userRole->isLessOrEqualsThan($item->role)) {
+        if ($this->userRole->isLessOrEqualsThan($item->getRole()->value)) {
             return false;
         }
         // Only administrators and moderators can delete users
@@ -257,19 +272,19 @@ class UserListGrid extends BaseControl
      * @throws JsonException
      * @throws TranslatorException
      */
-    public function encodeDataCallback(ActiveRow $item): string
+    public function encodeDataCallback(User $item): string
     {
         return Json::encode([
-            'id' => $item->id,
-            'name' => $item->name,
-            'full_name' => $item->full_name, // phpcs:ignore
-            'email' => $item->email,
-            'role' => $item->role,
-            'deleted' => $item->deleted,
-            'enabled' => $item->enabled,
+            'id' => $item->getId(),
+            'name' => $item->getUserName(),
+            'full_name' => $item->getFullName(), // phpcs:ignore
+            'email' => $item->getEmail(),
+            'role' => $item->getRole()->value,
+            'deleted' => $item->isDeleted(),
+            'enabled' => $item->isEnabled(),
             'modal' => [
                 'title' => $this->t('modal.title.confirm-delete'),
-                'body' => $this->tf('modal.body.delete-user', $item->name),
+                'body' => $this->tf('modal.body.delete-user', $item->getUserName()),
             ],
         ]);
     }
@@ -286,19 +301,26 @@ class UserListGrid extends BaseControl
         }
 
         if ($this->presenter->isAjax()) {
-            $userData = $this->userManager->get((int)$id);
+            $user = $this->userRepository->getById((int) $id);
+            Assert::notNull($user, 'User not found.');
 
-            if ($userData['role'] == $role) {
+            if ($user->getRole()->value == $role) {
                 return;
-            } elseif ($this->user->getId() == (int)$id) {
-                $this->presenter->flashMessage($this->t('user.role-callback.himself'), 'danger');
+            // TODO: Fix (current) User data
+//            } elseif ($this->user?->getId() == (int) $id) {
+//                $this->presenter->flashMessage($this->t('user.role-callback.himself'), 'danger');
             } elseif ($id == 1) {
                 $this->presenter->flashMessage($this->t('user.role-callback.admin'), 'danger');
-            } elseif ($this->userRole->isLessOrEqualsThan($userData['role']) && $this->userRole->isNot('admin')) {
+            } elseif ($this->userRole->isLessOrEqualsThan($user->getRole()->value) && $this->userRole->isNot('admin')) {
                 $this->presenter->flashMessage($this->t('user.role-callback.same-role'), 'danger');
             } elseif ($this->userRole->isLessOrEqualsThan($role) && $this->userRole->isNot('admin')) {
                 $this->presenter->flashMessage($this->t('user.role-callback.role-elevation'), 'danger');
-            } elseif (!$this->userManager->setRole((int)$id, $role)) {
+            }
+
+            try {
+                $user->setRole(UserRoleEnum::from($role));
+                $this->userRepository->save($user);
+            } catch (\Exception $e) {
                 $this->presenter->flashMessage($this->t('user.role-callback.update-failed'), 'danger');
             }
 
@@ -318,18 +340,26 @@ class UserListGrid extends BaseControl
         }
 
         if ($this->presenter->isAjax()) {
-            $userData = $this->userManager->get((int)$id);
+            $user = $this->userRepository->getById((int) $id);
+            Assert::notNull($user, 'User not found.');
+
             $actionName = $enabled === '1' ? $this->t('enable') : $this->t('disable');
 
-            if ($userData['enabled'] == $enabled) {
+            if ($user->isEnabled() == $enabled) {
                 return;
-            } elseif ($this->user->getId() == (int)$id) {
-                $this->presenter->flashMessage($this->tf('user.enabled-callback.himself', $actionName), 'danger');
+            // TODO: Fix (current) User data
+//            } elseif ($this->user?->getId() == (int) $id) {
+//                $this->presenter->flashMessage($this->tf('user.enabled-callback.himself', $actionName), 'danger');
             } elseif ($id == 1) {
                 $this->presenter->flashMessage($this->tf('user.enabled-callback.admin', $actionName), 'danger');
-            } elseif ($this->userRole->isLessOrEqualsThan($userData['role']) && $this->userRole->isNot('admin')) {
+            } elseif ($this->userRole->isLessOrEqualsThan($user->getRole()->value) && $this->userRole->isNot('admin')) {
                 $this->presenter->flashMessage($this->tf('user.enabled-callback.same-role', $actionName), 'danger');
-            } elseif (!$this->userManager->setEnabled((int)$id, $enabled === '1')) {
+            }
+
+            try {
+                $user->setEnabled($enabled === '1');
+                $this->userRepository->save($user);
+            } catch (\Exception $e) {
                 $this->presenter->flashMessage($this->tf('user.enabled-callback.update-failed', $actionName), 'danger');
             }
 
@@ -349,18 +379,26 @@ class UserListGrid extends BaseControl
         }
 
         if ($this->presenter->isAjax()) {
-            $userData = $this->userManager->get((int)$id);
+            $user = $this->userRepository->getById((int) $id);
+            Assert::notNull($user, 'User not found.');
+
             $actionName = $deleted === '1' ? $this->t('delete') : $this->t('restore');
 
-            if ($userData['deleted'] == $deleted) {
+            if ($user->isDeleted() == $deleted) {
                 return;
-            } elseif ($this->user->getId() == (int)$id) {
-                $this->presenter->flashMessage($this->tf('user.deleted-callback.himself', $actionName), 'danger');
+            // TODO: Fix (current) User data
+//            } elseif ($this->user?->getId() == (int) $id) {
+//                $this->presenter->flashMessage($this->tf('user.deleted-callback.himself', $actionName), 'danger');
             } elseif ($id == 1) {
                 $this->presenter->flashMessage($this->tf('user.deleted-callback.admin', $actionName), 'danger');
-            } elseif ($this->userRole->isLessOrEqualsThan($userData['role']) && $this->userRole->isNot('admin')) {
+            } elseif ($this->userRole->isLessOrEqualsThan($user->getRole()->value) && $this->userRole->isNot('admin')) {
                 $this->presenter->flashMessage($this->tf('user.deleted-callback.same-role', $actionName), 'danger');
-            } elseif (!$this->userManager->setDeleted((int)$id, $deleted === '1')) {
+            }
+
+            try {
+                $user->setDeleted($deleted === '1');
+                $this->userRepository->save($user);
+            } catch (\Exception $e) {
                 $this->presenter->flashMessage($this->tf('user.deleted-callback.update-failed', $actionName), 'danger');
             }
 

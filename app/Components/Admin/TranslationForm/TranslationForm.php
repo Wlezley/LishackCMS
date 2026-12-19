@@ -5,20 +5,18 @@ declare(strict_types=1);
 namespace App\Components\Admin\TranslationForm;
 
 use App\Components\BaseControl;
-use App\Dto\Localization\LanguageDto;
+use App\Entity\Language\Language;
+use App\Enum\FormActionType;
 use App\Exception\TranslatorException;
 use Nette\Application\UI\Form;
 use Nette\Utils\ArrayHash;
 
 class TranslationForm extends BaseControl
 {
-    public const string OriginCreate = 'Create';
-    public const string OriginEdit = 'Edit';
+    private FormActionType $formActionType;
 
-    private string $origin;
-
-    /** @var array<string, LanguageDto> */
-    private array $languageList;
+    /** @var array<string, Language> */
+    private array $availableLanguages;
 
     /** @var array<string,string> $queryParams */
     private array $queryParams;
@@ -31,27 +29,35 @@ class TranslationForm extends BaseControl
 
     public function createComponentForm(): Form
     {
-        $param = $this->param;
-
         $form = new Form();
 
         $form->setHtmlAttribute('autocomplete', 'off');
 
         $form->addText('key', $this->t('key'))
             ->setHtmlAttribute('autocomplete', 'off')
-            ->setValue($param['key'] ?? '')
             ->setRequired();
 
-        foreach ($this->languageList as $languageCode => $languageDto) {
-            $form->addTextArea("text_$languageCode", $this->t('text') . " ($languageDto->name)", null, 1)
+        foreach ($this->availableLanguages as $language) {
+            $form->addTextArea(
+                name: "text_{$language->getCode()}",
+                label: $this->t('text') . " ({$language->getName()})",
+                rows: 1
+            )
                 ->setHtmlAttribute('autocomplete', 'off')
-                ->setValue($param["text_$languageCode"] ?? '')
-                ->setRequired($languageDto->default);
+                ->setRequired($language->isDefault());
         }
+
+        $form->setDefaults($this->param);
 
         $form->addSubmit('save');
 
-        $form->onSuccess[] = [$this, 'process' . $this->origin]; // @phpstan-ignore-line
+        if ($this->formActionType->isCreate()) {
+            $form->onSuccess[] = [$this, 'processCreate'];
+        } elseif ($this->formActionType->isEdit()) {
+            $form->onSuccess[] = [$this, 'processEdit'];
+        } else {
+            throw new \Exception($this->t('error.form.unknown-origin'));
+        }
 
         return $form;
     }
@@ -62,7 +68,7 @@ class TranslationForm extends BaseControl
      */
     public function processCreate(Form $form, ArrayHash $values): void
     {
-        if (!empty($this->translator->getTextListByKey($values['key']))) {
+        if (!empty($this->translationService->getTextListByKey($values['key']))) {
             $editLink = $this->buildEditUrl($values['key']);
             $editAnchor =
                 '<a href="' . $editLink . '" target="_blank">'
@@ -70,17 +76,17 @@ class TranslationForm extends BaseControl
                 ' <sup><i class="fa fa-external-link"></i></sup></a>';
             call_user_func($this->onError, $this->tf('error.form.translation-duplicate-key', $values['key'], $editAnchor));
         } else {
-            foreach ($this->languageList as $languageCode => $languageDto) {
+            foreach ($this->availableLanguages as $languageCode => $languageDto) {
                 if (isset($values["text_$languageCode"])) {
                     if (empty($values["text_$languageCode"])) {
                         continue;
                     }
 
-                    $this->translator->add($values['key'], $languageCode, $values["text_$languageCode"]);
+                    $this->translationService->add($values['key'], $languageCode, $values["text_$languageCode"]);
                 }
             }
 
-            if (!empty($this->translator->getTextListByKey($values['key']))) {
+            if (!empty($this->translationService->getTextListByKey($values['key']))) {
                 call_user_func($this->onSuccess, $this->tf('success.form.translation-created.named', $values['key']));
             } else {
                 call_user_func($this->onError, $this->t('error.form.translation-create'));
@@ -95,17 +101,17 @@ class TranslationForm extends BaseControl
     public function processEdit(Form $form, ArrayHash $values): void
     {
         $key = $values['key'];
-        $textList = $this->translator->getTextListByKey($key);
+        $textList = $this->translationService->getTextListByKey($key);
 
-        foreach ($this->languageList as $languageCode => $languageDto) {
+        foreach ($this->availableLanguages as $languageCode => $languageDto) {
             if (isset($textList[$languageCode])) {
                 if (empty($values["text_$languageCode"])) {
-                    $this->translator->delete($key, $languageCode);
+                    $this->translationService->delete($key, $languageCode);
                 } else {
-                    $this->translator->update($key, $languageCode, $values["text_$languageCode"]);
+                    $this->translationService->update($key, $languageCode, $values["text_$languageCode"]);
                 }
             } elseif (!empty($values["text_$languageCode"])) {
-                $this->translator->add($key, $languageCode, $values["text_$languageCode"]);
+                $this->translationService->add($key, $languageCode, $values["text_$languageCode"]);
             }
         }
 
@@ -114,22 +120,22 @@ class TranslationForm extends BaseControl
 
     public function render(int|string|null $key = null): void
     {
-        $this->template->languageList = $this->languageList;
+        $this->template->availableLanguages = $this->availableLanguages;
         $this->getTemplate()->setFile(__DIR__ . '/TranslationForm.latte');
         $this->getTemplate()->render();
     }
 
-    public function setOrigin(string $origin): void
+    public function setFormActionType(FormActionType $formActionType): void
     {
-        $this->origin = $origin;
+        $this->formActionType = $formActionType;
     }
 
     /**
-     * @param array<string, LanguageDto> $languageList
+     * @param array<string, Language> $availableLanguages
      */
-    public function setLanguageList(array $languageList): void
+    public function setAvailableLanguages(array $availableLanguages): void
     {
-        $this->languageList = $languageList;
+        $this->availableLanguages = $availableLanguages;
     }
 
     /**

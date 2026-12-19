@@ -4,6 +4,7 @@
     <config name="installed_paths" value="vendor/slevomat/coding-standard"/>
     <arg value="p"/>
     <arg name="colors"/>
+    <arg name="extensions" value="php"/>
     <file>app</file>
     <file>bin</file>
     <file>tests</file>
@@ -29,6 +30,7 @@
             <property name="ignoreImports" value="true"/>
             <property name="lineLengthLimit" value="145"/>
         </properties>
+        <exclude-pattern>db/migrations/*</exclude-pattern>
     </rule>
     <rule ref="SlevomatCodingStandard.Namespaces.AlphabeticallySortedUses" />
     <rule ref="SlevomatCodingStandard.Namespaces.DisallowGroupUse" />

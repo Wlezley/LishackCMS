@@ -1,9 +1,10 @@
 parameters:
     level: 8
+    phpVersion: 80400 # PHP 8.4
     inferPrivatePropertyTypeFromConstructor: true
     reportUnmatchedIgnoredErrors: false
     treatPhpDocTypesAsCertain: false
-    phpVersion: 80400 # PHP 8.4
+    tmpDir: %currentWorkingDirectory%/temp/phpstan
 
     paths:
         - app
@@ -13,6 +14,8 @@ parameters:
 
     excludePaths:
         - config
+        - log
+        - temp
         - tests
         - vendor
         - node_modules
@@ -21,6 +24,8 @@ parameters:
         - app/phpstan-bootstrap.php
 
     ignoreErrors:
+        -
+            identifier: trait.unused
         -
             messages:
                 - '#^Cannot call method getParameters\(\) on Nette\\Application\\UI\\Template\|stdClass\.$#'

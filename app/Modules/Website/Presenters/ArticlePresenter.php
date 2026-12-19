@@ -5,21 +5,21 @@ declare(strict_types=1);
 namespace App\Modules\Website\Presenters;
 
 use App\Exception\CategoryException;
-use App\Models\Article\ArticleManager;
-use App\Models\Article\ArticleParser;
-use App\Models\Category\CategoryManager;
+use App\Helper\ArticleParser;
 use App\Models\UrlGenerator\UrlGenerator;
+use App\Service\Article\ArticleService;
+use App\Service\Category\CategoryService;
 use Nette;
 use Webmozart\Assert\Assert;
 use Webmozart\Assert\InvalidArgumentException;
 
 final class ArticlePresenter extends BasePresenter
 {
-    /** @var ArticleManager @inject */
-    public ArticleManager $articleManager;
+    /** @var ArticleService @inject */
+    public ArticleService $articleManager;
 
-    /** @var CategoryManager @inject */
-    public CategoryManager $categoryManager;
+    /** @var CategoryService @inject */
+    public CategoryService $categoryManager;
 
     /** @var UrlGenerator @inject */
     public UrlGenerator $urlGenerator;
@@ -45,7 +45,7 @@ final class ArticlePresenter extends BasePresenter
             return;
         }
 
-        if ($articleUrl === $this->c('DEFAULT_PAGE')) {
+        if ($articleUrl === $this->c('DEFAULT_PAGE')) { // We don't want to show the default page if /home is requested
             $this->article = $this->articleManager->getByNameUrl('404');
             $this->getHttpResponse()->setCode(Nette\Http\IResponse::S404_NotFound);
             return;
@@ -123,7 +123,7 @@ final class ArticlePresenter extends BasePresenter
             $this->template->og_type = $this->article['og_type'] ?: 'website';
 
             // ARTICLE CONTENT, MENU
-            $articleParser = new ArticleParser($this->presenter);
+            $articleParser = new ArticleParser($this->getPresenter());
             // $articleContent = $this->article['content']; // DEBUG: ORIGINAL TEXT
             $articleContent = $articleParser->parseComponents($this->article['content']); // PARSED TEXT
             $this->template->article[] = $articleContent;

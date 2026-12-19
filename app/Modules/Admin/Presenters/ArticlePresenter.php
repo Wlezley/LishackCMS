@@ -8,25 +8,22 @@ use App\Components\Admin\ArticleEditor\ArticleEditor;
 use App\Components\Admin\ArticleEditor\IArticleEditorFactory;
 use App\Components\Admin\ArticleList\ArticleList;
 use App\Components\Admin\ArticleList\IArticleListFactory;
+use App\Enum\FormActionType;
 use App\Exception\ArticleException;
-use App\Models\Article\ArticleManager;
-use App\Models\Category\CategoryManager;
 use App\Models\UrlGenerator\UrlGenerator;
-use App\Models\User\UserManager;
+use App\Service\Article\ArticleService;
+use App\Service\Category\CategoryService;
 
 class ArticlePresenter extends SecuredPresenter
 {
-    /** @var ArticleManager @inject */
-    public ArticleManager $articleManager;
+    /** @var ArticleService @inject */
+    public ArticleService $articleManager;
 
-    /** @var CategoryManager @inject */
-    public CategoryManager $categoryManager;
+    /** @var CategoryService @inject */
+    public CategoryService $categoryManager;
 
     /** @var UrlGenerator @inject */
     public UrlGenerator $urlGenerator;
-
-    /** @var UserManager @inject */
-    public UserManager $userManager;
 
     /** @var IArticleListFactory @inject */
     public IArticleListFactory $articleList;
@@ -114,23 +111,18 @@ class ArticlePresenter extends SecuredPresenter
         $form = $this->articleEditor->create();
         $id = (int) $this->getParameter('id');
 
-        $form->setArticleManager($this->articleManager);
-        $form->setCategoryManager($this->categoryManager);
-        $form->setUrlGenerator($this->urlGenerator);
-        $form->setUserManager($this->userManager);
-
         // TODO: TRANSLATE FLASH MESSAGES !!!
         if ($id) {
             try {
                 $articleData = $this->articleManager->getById($id);
                 $form->setParam($articleData);
-                $form->setOrigin($form::OriginEdit);
+                $form->setFormActionType(FormActionType::Edit);
             } catch (ArticleException $e) {
                 $this->flashMessage('Chyba při čtení dat článku: ' . $e->getMessage(), 'danger');
             }
         } else {
             $form->setParam($this->getHttpRequest()->getPost('param'));
-            $form->setOrigin($form::OriginCreate);
+            $form->setFormActionType(FormActionType::Create);
         }
 
         $form->onSuccess = function (string $message, $articleId): void {

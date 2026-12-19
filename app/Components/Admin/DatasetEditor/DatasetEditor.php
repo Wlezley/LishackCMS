@@ -5,31 +5,30 @@ declare(strict_types=1);
 namespace App\Components\Admin\DatasetEditor;
 
 use App\Components\BaseControl;
+use App\Enum\Dataset\DatasetColumnType;
+use App\Enum\FormActionType;
 use App\Exception\DatasetException;
-use App\Models\Dataset\DatasetCreator;
-use App\Models\Dataset\DatasetManager;
-use App\Models\Dataset\DatasetUpdater;
-use App\Models\Dataset\Entity\DatasetColumn;
+use App\Service\Dataset\DatasetCreatorService;
+use App\Service\Dataset\DatasetService;
+use App\Service\Dataset\DatasetUpdaterService;
 use Nette\Application\UI\Form;
 use Nette\Utils\ArrayHash;
 use Nette\Utils\Json;
 use Nette\Utils\JsonException;
+use Webmozart\Assert\Assert;
 
 class DatasetEditor extends BaseControl
 {
-    public const string OriginCreate = 'Create';
-    public const string OriginEdit = 'Edit';
+    private FormActionType $formActionType;
 
-    private string $origin;
+    /** @var DatasetCreatorService @inject */
+    public DatasetCreatorService $datasetCreator;
 
-    /** @var DatasetCreator @inject */
-    public DatasetCreator $datasetCreator;
+    /** @var DatasetService @inject */
+    public DatasetService $datasetService;
 
-    /** @var DatasetManager @inject */
-    public DatasetManager $datasetManager;
-
-    /** @var DatasetUpdater @inject */
-    public DatasetUpdater $datasetUpdater;
+    /** @var DatasetUpdaterService @inject */
+    public DatasetUpdaterService $datasetUpdater;
 
     /** @var callable(string): void */
     public $onSuccess;
@@ -44,40 +43,28 @@ class DatasetEditor extends BaseControl
         $form->setHtmlAttribute('autocomplete', 'off');
 
         $param = [];
-        if ($this->origin == self::OriginEdit && $this->datasetManager->isReady()) {
-            $param = $this->datasetManager->getDataset()->toDatabaseRow();
-            $param['id'] = $this->datasetManager->getDataset()->id;
+        if ($this->formActionType->isEdit() && $this->datasetService->isReady()) {
+            $param = $this->datasetService->getDataset()->toArray(); // TODO: Move to repository, or create convertible DTO ???
+            $param['id'] = $this->datasetService->getDataset()->getId();
         }
 
-        $form->addHidden('id')
-            ->setValue($param['id'] ?? null);
+        $form->addHidden('id');
+        $form->addText('name', $this->t('dataset.title'))->setRequired();
+        $form->addText('slug', $this->t('slug'));
+        $form->addText('component', $this->t('component'));
+        $form->addText('presenter', $this->t('presenter'));
+        $form->addCheckbox('active', $this->t('active'));
+        $form->addCheckbox('deleted', $this->t('deleted'));
 
-        $form->addText('name', $this->t('dataset.title'))
-            ->setValue($param['name'] ?? '')
-            ->setRequired();
-
-        $form->addText('slug', $this->t('slug'))
-            ->setValue($param['slug'] ?? '');
-
-        $form->addText('component', $this->t('component'))
-            ->setValue($param['component'] ?? '');
-
-        $form->addText('presenter', $this->t('presenter'))
-            ->setValue($param['presenter'] ?? '');
-
-        $form->addCheckbox('active', $this->t('active'))
-            ->setValue($param['active'] ?? true);
-
-        $form->addCheckbox('deleted', $this->t('deleted'))
-            ->setValue($param['deleted'] ?? false);
+        $form->setDefaults($param);
 
         $form->addHidden('columns', '');
         $form->addSubmit('save', $this->t('save.config'));
 
-        if ($this->origin == self::OriginCreate) {
+        if ($this->formActionType->isCreate()) {
             $form->onSuccess[] = [$this, 'processCreate'];
-        } elseif ($this->origin == self::OriginEdit) {
-            $form->onSuccess[] = [$this, 'processSave'];
+        } elseif ($this->formActionType->isEdit()) {
+            $form->onSuccess[] = [$this, 'processEdit'];
         } else {
             throw new \Exception($this->t('error.form.unknown-origin'));
         }
@@ -104,19 +91,22 @@ class DatasetEditor extends BaseControl
             $values['slug'],
             $values['component'],
             $values['presenter'],
-            $values['active'],
-            $values['deleted']
+            (bool)$values['active'],
+            (bool)$values['deleted'],
         );
 
         foreach ($columns as $c) {
+            $columnType = DatasetColumnType::tryFrom($c['type']);
+            Assert::notNull($columnType, "Invalid column type: {$c['type']} for column: {$c['name']} in dataset: {$values['name']}");
+
             $this->datasetCreator->addColumn(
                 $c['name'],
                 $c['slug'],
-                $c['type'],
-                $c['required'],
-                $c['listed'],
-                $c['hidden'],
-                $c['deleted'],
+                $columnType,
+                (bool)$c['required'],
+                (bool)$c['listed'],
+                (bool)$c['hidden'],
+                (bool)$c['deleted'],
                 $c['default']
             );
         }
@@ -131,7 +121,7 @@ class DatasetEditor extends BaseControl
      * @throws JsonException
      * @throws DatasetException
      */
-    public function processSave(Form $form, ArrayHash $values): void
+    public function processEdit(Form $form, ArrayHash $values): void
     {
         if (empty($values['columns'])) {
             call_user_func($this->onError, $this->t('error.form.empty-data'));
@@ -142,26 +132,29 @@ class DatasetEditor extends BaseControl
 
         $this->datasetUpdater->loadDatasetById((int) $values['id']);
 
-        $this->datasetUpdater->configure(
+        $this->datasetUpdater->reconfigure(
             $values['name'],
             $values['slug'],
             $values['component'],
             $values['presenter'],
-            $values['active'],
-            $values['deleted']
+            (bool)$values['active'],
+            (bool)$values['deleted'],
         );
 
-        foreach ($columns as $columnId => $c) {
+        foreach ($columns as $columnId => $column) {
+            $columnType = DatasetColumnType::tryFrom($column['type']);
+            Assert::notNull($columnType, "Invalid column type: {$column['type']} for column: {$column['name']} in dataset: {$values['name']}");
+
             $this->datasetUpdater->updateColumn(
-                $columnId,
-                $c['name'],
-                $c['slug'],
-                $c['type'],
-                $c['required'],
-                $c['listed'],
-                $c['hidden'],
-                $c['deleted'],
-                $c['default']
+                columnId: (int) $column['id'], // - 1, TODO: WTF???
+                columnName: $column['name'],
+                slug: $column['slug'],
+                type: $columnType,
+                required: (bool) $column['required'],
+                listed: (bool) $column['listed'],
+                hidden: (bool) $column['hidden'],
+                deleted: (bool) $column['deleted'],
+                defaultValue: $column['default']
             );
         }
 
@@ -172,7 +165,7 @@ class DatasetEditor extends BaseControl
 
     public function render(): void
     {
-        $columns = $this->datasetManager->getColumnsList();
+        $columns = $this->datasetService->getColumnsList();
 
         if (empty($columns)) {
             $this->template->lastColumnId = 2;
@@ -191,7 +184,7 @@ class DatasetEditor extends BaseControl
                 ];
             }
         } else {
-            $this->template->lastColumnId = $this->datasetManager->getLastColumnId();
+            $this->template->lastColumnId = $this->datasetService->getLastColumnId();
         }
 
         $this->template->datasetColumns = $columns;
@@ -201,22 +194,22 @@ class DatasetEditor extends BaseControl
         $this->getTemplate()->render();
     }
 
-    public function setOrigin(string $origin): void
+    public function setFormActionType(FormActionType $formActionType): void
     {
-        $this->origin = $origin;
+        $this->formActionType = $formActionType;
     }
 
-    public function setDatasetCreator(DatasetCreator $datasetCreator): void
+    public function setDatasetCreator(DatasetCreatorService $datasetCreator): void
     {
         $this->datasetCreator = $datasetCreator;
     }
 
-    public function setDatasetManager(DatasetManager $datasetManager): void
+    public function setDatasetService(DatasetService $datasetService): void
     {
-        $this->datasetManager = $datasetManager;
+        $this->datasetService = $datasetService;
     }
 
-    public function setDatasetUpdater(DatasetUpdater $datasetUpdater): void
+    public function setDatasetUpdater(DatasetUpdaterService $datasetUpdater): void
     {
         $this->datasetUpdater = $datasetUpdater;
     }
@@ -227,8 +220,8 @@ class DatasetEditor extends BaseControl
     public function getColumnTypeOptions(): array
     {
         $options = [];
-        foreach (DatasetColumn::ALLOWED_TYPES as $type) {
-            $options[$type] = $this->t("dataset.column.type.$type");
+        foreach (DatasetColumnType::cases() as $type) {
+            $options[$type->value] = $this->t("dataset.column.type.$type->value");
         }
 
         return $options;

@@ -5,36 +5,45 @@ declare(strict_types=1);
 namespace App\Components\Admin\ArticleEditor;
 
 use App\Components\BaseControl;
+use App\Entity\User\UserRepositoryInterface;
+use App\Enum\FormActionType;
 use App\Exception\ArticleException;
 use App\Exception\UserException;
-use App\Models\Article\ArticleManager;
-use App\Models\Category\CategoryManager;
 use App\Models\Helpers\StringHelper;
 use App\Models\UrlGenerator\UrlGenerator;
-use App\Models\User\UserManager;
+use App\Service\Article\ArticleService;
+use App\Service\Category\CategoryService;
 use Nette\Application\UI\Form;
 use Nette\Utils\ArrayHash;
 use Nette\Utils\DateTime;
-use Webmozart\Assert\Assert;
 
 class ArticleEditor extends BaseControl
 {
-    public const string OriginCreate = 'Create';
-    public const string OriginEdit = 'Edit';
+    private UserRepositoryInterface $userRepository;
 
-    private ArticleManager $articleManager;
+    private ArticleService $articleManager;
 
-    private CategoryManager $categoryManager;
+    private CategoryService $categoryManager;
 
-    private UserManager $userManager;
-
-    private string $origin;
+    private FormActionType $formActionType;
 
     /** @var callable(string, int): void */
     public $onSuccess;
 
     /** @var callable(string): void */
     public $onError;
+
+    public function __construct(
+        UserRepositoryInterface $userRepository,
+        ArticleService $articleManager,
+        CategoryService $categoryManager,
+        UrlGenerator $urlGenerator
+    ) {
+        $this->userRepository = $userRepository;
+        $this->articleManager = $articleManager;
+        $this->categoryManager = $categoryManager;
+        $this->urlGenerator = $urlGenerator;
+    }
 
     public function createComponentForm(): Form
     {
@@ -46,16 +55,22 @@ class ArticleEditor extends BaseControl
 
             try {
                 $this->param['category'] = $this->articleManager->getCategoryIdById((int) $this->param['id']);
-                $this->param['user_name'] = $this->userManager->get((int) $this->param['user_id'])['full_name'];
+                $userId = $this->param['user_id'] ?? null;
+                if ($userId) {
+                    $user = $this->userRepository->getById((int) $userId);
+                    $this->param['user_name'] = $user?->getFullName() ?? $user?->getUserName() ?? $this->t('author.unknown');
+                } else {
+                    $this->param['user_name'] = $this->t('author.unknown');
+                }
             } catch (ArticleException $e) {
-                $this->param['category'] = CategoryManager::MAIN_CATEGORY_ID;
+                $this->param['category'] = CategoryService::MAIN_CATEGORY_ID;
             } catch (UserException $e) {
                 $this->param['user_name'] = $this->t('author.unknown');
             }
         } else {
             try {
-                $this->param['user_name'] = $this->presenter->getUser()->getIdentity()?->getData()['full_name'];
-                Assert::notNull($this->param['user_name']);
+                $user = $this->presenter->getUser()->getIdentity();
+                $this->param['user_name'] = $user?->getData()['full_name'] ?? $user?->getData()['user_name'] ?? $this->t('author.system');
             } catch (\Exception $e) {
                 $this->param['user_name'] = $this->t('author.system');
             }
@@ -70,7 +85,7 @@ class ArticleEditor extends BaseControl
         // CATEGORY
         $categorySelectOptions = $this->categoryManager->getCategorySelectData();
         $form->addSelect('category_id', $this->t('form.article.category'), $categorySelectOptions)
-            ->setValue($this->param['category_id'] ?? CategoryManager::MAIN_CATEGORY_ID)
+            ->setValue($this->param['category_id'] ?? CategoryService::MAIN_CATEGORY_ID)
             ->setRequired();
 
         // COMMON ATTRIBUTES
@@ -92,7 +107,7 @@ class ArticleEditor extends BaseControl
             ->setRequired();
 
         $updatedAt = 'N/A';
-        if ($this->param['updated_at']) {
+        if (isset($this->param['updated_at'])) {
             $updatedAt = DateTime::from($this->param['updated_at'])->format('d.m.Y h:i');
         }
         $form->addText('updated_at', $this->t('form.article.updated_at'))
@@ -138,21 +153,25 @@ class ArticleEditor extends BaseControl
         $form->addTextArea('content', $this->t('form.article.content'))
             ->setValue($this->param['content'] ?? '');
 
-        $saveBtnName = ($this->origin == self::OriginCreate)
+        $saveBtnName = ($this->formActionType->isCreate())
             ? $this->t('form.article.create')
             : $this->t('form.article.save');
 
-        $form->addSubmit('save', $saveBtnName) // @phpstan-ignore-line
-            ->onClick[] = [$this, 'processSave'];
+        $form->addSubmit('save', $saveBtnName)
+            ->onClick[] = function () use ($form): void {
+                $this->processSave($form->getValues());
+            };
 
-        $form->addSubmit('copy', $this->t('form.article.save-copy')) // @phpstan-ignore-line
-            ->onClick[] = [$this, 'processSaveAsCopy'];
+        $form->addSubmit('copy', $this->t('form.article.save-copy'))
+            ->onClick[] = function () use ($form): void {
+                $this->processSaveAsCopy($form->getValues());
+            };
 
         return $form;
     }
 
     /** @param ArrayHash<mixed> $values */
-    public function processSave(Form $form, ArrayHash $values): void
+    public function processSave(ArrayHash $values): void
     {
         $data = (array)$values;
         unset($data['user_name'], $data['updated_at']);
@@ -180,7 +199,7 @@ class ArticleEditor extends BaseControl
             }
         }
 
-        if ($this->origin == self::OriginEdit) {
+        if ($this->formActionType->isEdit()) {
             $articleId = (int) $data['id'];
             $data['name_url'] = $this->urlGenerator->generateUniqueNameUrl($data['name_url'], $articleId);
 
@@ -205,41 +224,21 @@ class ArticleEditor extends BaseControl
     }
 
     /** @param ArrayHash<mixed> $values */
-    public function processSaveAsCopy(Form $form, ArrayHash $values): void
+    public function processSaveAsCopy(ArrayHash $values): void
     {
-        $this->setOrigin(self::OriginCreate);
-        $this->processSave($form, $values);
+        $this->setFormActionType(FormActionType::Create);
+        $this->processSave($values);
     }
 
     public function render(): void
     {
-        $this->template->origin = $this->origin;
         $this->getTemplate()->setFile(__DIR__ . '/ArticleEditor.latte');
+        $this->getTemplate()->formActionType = $this->formActionType;
         $this->getTemplate()->render();
     }
 
-    public function setOrigin(string $origin): void
+    public function setFormActionType(FormActionType $formActionType): void
     {
-        $this->origin = $origin;
-    }
-
-    public function setArticleManager(ArticleManager $articleManager): void
-    {
-        $this->articleManager = $articleManager;
-    }
-
-    public function setCategoryManager(CategoryManager $categoryManager): void
-    {
-        $this->categoryManager = $categoryManager;
-    }
-
-    public function setUrlGenerator(UrlGenerator $urlGenerator): void
-    {
-        $this->urlGenerator = $urlGenerator;
-    }
-
-    public function setUserManager(UserManager $userManager): void
-    {
-        $this->userManager = $userManager;
+        $this->formActionType = $formActionType;
     }
 }

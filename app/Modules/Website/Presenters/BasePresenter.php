@@ -10,16 +10,17 @@ use App\Components\Menu\IMenuFactory;
 use App\Components\Menu\Menu;
 use App\Components\Pagination\IPaginationFactory;
 use App\Components\Pagination\Pagination;
+use App\Entity\Language\Language;
 use App\Exception\TranslatorException;
-use App\Models\Category\CategoryManager;
-use App\Models\Config\ConfigManager;
-use App\Models\Config\ConfigTrait;
-use App\Models\Helpers\AssetsVersion;
-use App\Models\Helpers\IPValidator;
-use App\Models\Redirect\RedirectManager;
+use App\Models\Helpers\AssetsVersionHelper;
+use App\Models\Helpers\IPHelper;
 use App\Models\Translation\LanguageService;
-use App\Models\Translation\Translator;
-use App\Models\Translation\TranslatorTrait;
+use App\Models\Translation\TranslationService;
+use App\Service\Category\CategoryService;
+use App\Service\Config\ConfigService;
+use App\Service\Redirect\RedirectService;
+use App\Trait\ConfigTrait;
+use App\Trait\TranslatorTrait;
 use Nette;
 use Nette\ComponentModel\IComponent;
 use Nette\Database\Explorer;
@@ -33,17 +34,17 @@ abstract class BasePresenter extends Nette\Application\UI\Presenter
     /** @var Explorer @inject */
     public Explorer $db;
 
-    /** @var ConfigManager @inject */
-    public ConfigManager $configManager;
+    /** @var ConfigService @inject */
+    public ConfigService $configService;
 
     /** @var LanguageService @inject */
     public LanguageService $languageService;
 
-    /** @var Translator @inject */
-    public Translator $translator;
+    /** @var TranslationService @inject */
+    public TranslationService $translationService;
 
-    /** @var RedirectManager @inject */
-    public RedirectManager $redirectManager;
+    /** @var RedirectService @inject */
+    public RedirectService $redirectService;
 
     /** @var IAdminButtonFactory @inject */
     public IAdminButtonFactory $adminBarFactory;
@@ -65,7 +66,7 @@ abstract class BasePresenter extends Nette\Application\UI\Presenter
     protected string $baseUrl;
     protected string $currentUrl;
     protected string $adminUrl;
-    protected string $lang;
+    protected Language $language;
 
     /** @var array<string,mixed> $defaultParams */
     protected array $defaultParams = [];
@@ -84,22 +85,22 @@ abstract class BasePresenter extends Nette\Application\UI\Presenter
         $this->adminUrl = ADMIN_HOME_URL;
 
         // Redirect
-        $redirectCode = 0;
-        $redirectUrl = $this->redirectManager->get($this->currentUrl, $redirectCode);
-        if ($redirectUrl) {
-            $this->redirectUrl($redirectUrl, $redirectCode ?? Nette\Http\IResponse::S302_Found);
+        $redirect = $this->redirectService->resolve($this->currentUrl);
+        if ($redirect !== null) {
+            $this->redirectUrl(
+                url: $redirect->getTarget(),
+                httpCode: $redirect->getCode()->value,
+            );
         }
 
         // Language
-        $lang = $this->c('DEFAULT_LANG'); // TODO: Get language from URL or session
-        Assert::notNull($lang, 'Default language not found');
-        $this->lang = $lang;
-        $this->languageService->setCurrentLanguage($this->lang);
+        $this->language = $this->languageService->getDefaultLanguage(); // TODO: Get language from URL or session
+        $this->languageService->switchLanguage($this->language);
 
         // Default parameters
         $this->defaultParams = [
-            'lang' => $this->lang, // TODO: Get language from URL or session
-            'HTML_LANG' => $this->languageService->getLanguage($this->lang)->htmlLang ?? $this->lang,
+            'lang' => $this->language->getCode(), // TODO: Get language from URL or session
+            'HTML_LANG' => $this->language->getHtmlLang(), // ?? $this->language->getCode(),
             'DEFAULT_LANG' => $this->c('DEFAULT_LANG'),
             'page' => $this->c('DEFAULT_PAGE'),
             'title' => $this->c('SITE_TITLE'), // TODO: Use SEO_TITLE instead?
@@ -114,7 +115,7 @@ abstract class BasePresenter extends Nette\Application\UI\Presenter
             'og_description' => $this->c('OG_DESCRIPTION'),
             'og_image' => $this->c('OG_IMAGE'),
             'og_show_locale' => ($this->c('OG_SHOW_LOCALE') == 1),
-            'og_locale' => $this->languageService->getLanguage($this->lang)->locale ?? $this->c('DEFAULT_LOCALE'),
+            'og_locale' => $this->language->getLocale(), // ?? $this->c('DEFAULT_LOCALE'),
         ];
     }
 
@@ -123,15 +124,15 @@ abstract class BasePresenter extends Nette\Application\UI\Presenter
         parent::beforeRender();
 
         // CONFIGURATOR
-        $this->template->_C = fn($key) => $this->configManager->get($key);
+        $this->template->_C = fn($key) => $this->configService->get($key);
 
         // TRANSLATOR
-        $this->template->_ = fn($key) => $this->translator->translate($key, $this->lang);
-        $this->template->_F = fn($key, $values) => $this->translator->translateFormat($key, $values, $this->lang);
+        $this->template->_ = fn($key) => $this->translationService->translate($key, $this->language->getCode()); // TODO: Use Language Entity
+        $this->template->_F = fn($key, $values) => $this->translationService->translateFormat($key, $values, $this->language->getCode()); // TODO: Use Language Entity
 
         // Default parameters
         $this->template->setParameters($this->defaultParams);
-        $this->template->activeCategory = CategoryManager::MAIN_CATEGORY_ID;
+        $this->template->activeCategory = CategoryService::MAIN_CATEGORY_ID;
     }
 
     public function afterRender(): void
@@ -142,14 +143,14 @@ abstract class BasePresenter extends Nette\Application\UI\Presenter
         $this->template->cssInject = $this->c('CSS_INJECT');
         $jsIPExceptions = $this->c('JS_IP_EXCEPTIONS');
         Assert::string($jsIPExceptions, 'JS_IP_EXCEPTIONS must be a string.');
-        if (!IPValidator::ipInList($_SERVER['REMOTE_ADDR'], explode(',', $jsIPExceptions))) {
+        if (!IPHelper::ipInList($_SERVER['REMOTE_ADDR'], explode(',', $jsIPExceptions))) {
             $this->template->jsInjectHead = $this->c('JS_INJECT_HEAD');
             $this->template->jsInjectBodyFirst = $this->c('JS_INJECT_BODY_FIRST');
             $this->template->jsInjectBodyLast = $this->c('JS_INJECT_BODY_LAST');
         }
 
         // Assets version
-        $assetsVersion = new AssetsVersion();
+        $assetsVersion = new AssetsVersionHelper();
         $assetsVersion->setTemplate($this->template)
             ->setBasePath(ASSETS_DIR)
             ->addFile('website/dist/scripts.min.js', 'js_version')
@@ -200,8 +201,8 @@ abstract class BasePresenter extends Nette\Application\UI\Presenter
         $component = parent::createComponent($name);
 
         if ($component instanceof \App\Components\BaseControl) {
-            $component->setTranslator($this->translator);
-            $component->setConfigManager($this->configManager);
+            $component->setTranslationService($this->translationService);
+            $component->setConfigService($this->configService);
         }
 
         return $component;

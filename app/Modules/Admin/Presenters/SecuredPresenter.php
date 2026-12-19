@@ -8,7 +8,7 @@ use App\Components\Admin\DatasetSidebar\DatasetSidebar;
 use App\Components\Admin\DatasetSidebar\IDatasetSidebarFactory;
 use App\Components\Pagination\IPaginationFactory;
 use App\Components\Pagination\Pagination;
-use App\Models\User\UserManager;
+use App\Entity\User\UserRepositoryInterface;
 use App\Models\User\UserRole;
 use Webmozart\Assert\Assert;
 
@@ -22,6 +22,9 @@ class SecuredPresenter extends BasePresenter
     /** @var IPaginationFactory @inject */
     public IPaginationFactory $paginationFactory;
 
+    /** @var UserRepositoryInterface @inject */
+    public UserRepositoryInterface $userRepository;
+
     // Pagination
     private ?int $itemsPerPage = null;
     private ?int $totalItems = null;
@@ -30,8 +33,10 @@ class SecuredPresenter extends BasePresenter
     {
         parent::startup();
 
+        $user = $this->getUser();
+
         // TODO: TRANSLATE FLASH MESSAGES !!!
-        if (!$this->user->isLoggedIn() && $this->presenter->getName() !== 'Admin:Sign') {
+        if (!$user->isLoggedIn() && $this->getPresenter()->getName() !== 'Admin:Sign') {
             if ($this->isAjax()) {
                 $this->flashMessage('Přístup odepřen: Uživatel se odhlásil', 'danger');
             }
@@ -39,25 +44,23 @@ class SecuredPresenter extends BasePresenter
             $this->redirect('Sign:in');
         }
 
-        if ($this->user->isLoggedIn()) {
-            $userData = $this->db->table(UserManager::TABLE_NAME)->select('deleted, enabled, role')->where([
-                'id' => $this->user->getId(),
-            ])->fetch();
-
-            if (!$userData || $userData['deleted'] == 1 || $userData['enabled'] != 1) {
-                $this->user->logout(true);
-                $this->flashMessage('Uživatel byl odhlášen', 'danger');
-                $this->redirect('Sign:in');
+        if ($user->isLoggedIn()) {
+            $userId = $user->getId();
+            if ($userId === null) {
+                $this->logout('Uživatel byl odhlášen: Chybné ID');
             }
 
-            if ($this->user->getIdentity()?->getData()['role'] !== $userData['role']) {
-                $this->user->logout(true);
-                $this->flashMessage('Uživatel byl odhlášen: Změna role', 'danger');
-                $this->redirect('Sign:in');
+            $userData = $this->userRepository->getById((int) $userId);
+            if ($userData === null || $userData->isDeleted() || !$userData->isEnabled()) {
+                $this->logout('Uživatel byl odhlášen');
+            }
+
+            if ($user->getIdentity()?->getData()['role'] !== $userData->getRole()->value) {
+                $this->logout('Uživatel byl odhlášen: Změna role');
             }
         }
 
-        $this->userRole = new UserRole($this->user);
+        $this->userRole = new UserRole($user);
     }
 
     public function afterRender(): void
@@ -68,11 +71,21 @@ class SecuredPresenter extends BasePresenter
             $userIdentity = $this->getUser()->getIdentity();
             Assert::notNull($userIdentity, 'User identity is null.');
 
-            $this->template->userData = $userIdentity->getData();
-//            $this->getTemplate()->userData = $userIdentity->getData(); // TODO: Check if this works, instead of above
+            $this->getTemplate()->userData = $userIdentity->getData();
         } catch (\Exception $e) {
             // TODO: Log error or handle it gracefully
         }
+    }
+
+    private function logout(?string $message): never
+    {
+        $this->getUser()->logout(true);
+
+        if ($message !== null) {
+            $this->flashMessage($message, 'danger');
+        }
+
+        $this->redirect('Sign:in');
     }
 
     // ##########################################

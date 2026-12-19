@@ -1,20 +1,5 @@
-const FileManagerPlugin = require('filemanager-webpack-plugin');
+const fs = require('fs');
+const path = require('path');
 
-module.exports = {
-  mode: 'production',
-  performance: { },
-  entry: { },
-  output: { },
-  module: { },
-  plugins: [
-    new FileManagerPlugin({
-      events: {
-        onEnd: {
-          delete: [
-            './temp/cache'
-          ],
-        },
-      },
-    }),
-  ]
-};
+fs.rmSync(path.resolve(__dirname, 'temp/cache'), { recursive: true, force: true });
+console.log('Cache dropped.');

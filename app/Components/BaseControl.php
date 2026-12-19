@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Components;
 
-use App\Models\Config\ConfigManager;
-use App\Models\Config\ConfigTrait;
 use App\Models\Translation\LanguageService;
-use App\Models\Translation\Translator;
-use App\Models\Translation\TranslatorTrait;
+use App\Models\Translation\TranslationService;
 use App\Models\UrlGenerator\UrlGenerator;
+use App\Service\Config\ConfigService;
+use App\Trait\ConfigTrait;
+use App\Trait\TranslatorTrait;
 use Nette\Application\UI\Control;
 use Nette\Application\UI\Template;
 use RuntimeException;
@@ -20,62 +20,66 @@ class BaseControl extends Control
     use ConfigTrait;
     use TranslatorTrait;
 
-    /** @var ConfigManager @inject */
-    public ConfigManager $configManager;
+    /** @var ConfigService @inject */
+    public ConfigService $configService;
 
     /** @var LanguageService @inject */
     public LanguageService $languageService;
 
-    /** @var Translator @inject */
-    public Translator $translator;
+    /** @var TranslationService @inject */
+    public TranslationService $translationService;
 
     /** @var UrlGenerator @inject */
     public UrlGenerator $urlGenerator;
 
-    /** @var array<string,string> $cmsConfig */
+    // TODO: Remove?
+//    /** @var ?User @inject */
+//    protected ?User $user = null;
+
+    /** @var array<string, string> $cmsConfig */
     protected array $cmsConfig = [];
 
-    /** @var null|array<string,int|string> $param */
-    protected ?array $param = [];
+    /** @var array<string, int|string> $param */
+    protected array $param = [];
 
     protected ?string $templatePath = null;
 
     /**
-     * @throws RuntimeException If Translator or ConfigManager is not available.
+     * @throws RuntimeException If Translator or ConfigService is not available.
      */
     protected function createTemplate(?string $class = null): Template
     {
         $template = parent::createTemplate($class);
 
         // CONFIGURATOR
-        if (!isset($this->configManager)) {
-            throw new RuntimeException('ConfigManager is not available in ' . static::class);
+        if (!isset($this->configService)) {
+            throw new RuntimeException('ConfigService is not available in ' . static::class);
         }
 
         // phpcs:ignore
-        $template->_C = fn($key) => $this->configManager->get($key); // @phpstan-ignore property.notFound
+        $template->_C = fn($key) => $this->configService->get($key); // @phpstan-ignore property.notFound
 
         // TRANSLATOR
-        if (!isset($this->translator)) {
+        if (!isset($this->translationService)) {
             throw new RuntimeException('Translator is not available in ' . static::class);
         }
 
         // phpcs:disable
-        $template->_ = fn($key) => $this->translator->translate($key); // @phpstan-ignore property.notFound
-        $template->_F = fn($key, $values) => $this->translator->translateFormat($key, $values); // @phpstan-ignore property.notFound
+        $template->_ = fn($key) => $this->translationService->translate($key); // @phpstan-ignore property.notFound
+        $template->_F = fn($key, $values) => $this->translationService->translateFormat($key, $values); // @phpstan-ignore property.notFound
         // phpcs:enable
 
         return $template;
     }
 
-    public function setConfigManager(ConfigManager $configManager): void
+    public function setConfigService(ConfigService $configService): void
     {
-        $this->configManager = $configManager;
+        $this->configService = $configService;
     }
 
-    public function getConfigManager(): ConfigManager
+    public function getConfigService(): ConfigService
     {
-        return $this->configManager;
+        return $this->configService;
     }
 
     public function getLanguageService(): LanguageService
@@ -88,14 +92,14 @@ class BaseControl extends Control
         $this->languageService = $languageService;
     }
 
-    public function getTranslator(): Translator
+    public function getTranslationService(): TranslationService
     {
-        return $this->translator;
+        return $this->translationService;
     }
 
-    public function setTranslator(Translator $translator): void
+    public function setTranslationService(TranslationService $translationService): void
     {
-        $this->translator = $translator;
+        $this->translationService = $translationService;
     }
 
     /** @return array<string,string> */
@@ -115,6 +119,12 @@ class BaseControl extends Control
     {
         $this->param = $param === null ? [] : $param;
     }
+
+    // TODO: Remove?
+    //    public function setUser(User $user): void
+    //    {
+    //        $this->user = $user;
+    //    }
 
     public function getMixedParam(string $key): mixed
     {

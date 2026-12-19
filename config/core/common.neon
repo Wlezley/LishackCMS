@@ -14,12 +14,41 @@ console:
     autoExit: true
     url: https://localhost
 
+# TODO: REMOVE AFTER IMPL. OF DOCTRINE ???
 database:
     user: %database.user%
     password: %database.password%
     dsn: "mysql:host=%database.host%;port=%database.port%;dbname=%database.name%"
     options:
         lazy: true
+
+nettrine.dbal:
+    connections:
+        default:
+            driver: pdo_mysql
+            host: %database.host%
+            dbname: %database.name%
+            user: %database.user%
+            password: %database.password%
+            charset: utf8mb4
+            schemaAssetsFilter: @App\Doctrine\SchemaAssetsFilter
+
+nettrine.orm:
+    managers:
+        default:
+            connection: default
+            lazyNativeObjects: true
+
+            mapping:
+                App:
+                    directories:
+                        - %appDir%/Entity
+                    namespace: App\Entity
+
+nettrine.migrations:
+    directories:
+        App\Migrations: %appDir%/../db/migrations
+    allOrNothing: true
 
 session:
     expiration: 14 days

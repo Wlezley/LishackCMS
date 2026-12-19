@@ -5,22 +5,24 @@ declare(strict_types=1);
 namespace App\Components\Admin\CategoryForm;
 
 use App\Components\BaseControl;
+use App\Enum\FormActionType;
 use App\Exception\CategoryException;
-use App\Models\Category\CategoryManager;
 use App\Models\Helpers\StringHelper;
+use App\Service\Category\CategoryService;
 use Nette\Application\UI\Form;
 use Nette\Utils\ArrayHash;
 use Webmozart\Assert\Assert;
 
 class CategoryForm extends BaseControl
 {
-    public const string OriginCreate = 'Create';
-    public const string OriginEdit = 'Edit';
+    private FormActionType $formActionType;
 
-    private string $origin;
+    private CategoryService $categoryManager;
 
-    /** @var CategoryManager @inject */
-    private CategoryManager $categoryManager;
+    public function __construct(CategoryService $categoryManager)
+    {
+        $this->categoryManager = $categoryManager;
+    }
 
     /** @var callable(string, int): void */
     public $onSuccess;
@@ -30,45 +32,31 @@ class CategoryForm extends BaseControl
 
     public function createComponentForm(): Form
     {
-        $param = $this->param;
-
         $form = new Form();
 
         $form->setHtmlAttribute('autocomplete', 'off');
 
-        if ($this->origin == self::OriginEdit) {
-            Assert::keyExists($param, 'id', 'Category ID must be set');
-            $form->addHidden('id', $param['id']);
+        $form->addSelect(
+            name: 'parent_id',
+            label: $this->t('form.category.parent_id'),
+            items: $this->categoryManager->getCategorySelectData()
+        )
+            ->setDefaultValue(CategoryService::MAIN_CATEGORY_ID)
+            ->setRequired();
+
+        $form->addText('name', $this->t('form.category.name'))->setRequired();
+        $form->addText('name_url', $this->t('form.category.name_url'));
+        $form->addText('title', $this->t('form.category.title'));
+        $form->addText('description', $this->t('form.category.description'));
+        $form->addTextArea('body', $this->t('form.category.body'), null, 5);
+        $form->addCheckbox('hidden', $this->t('form.category.hidden'));
+
+        $form->setDefaults($this->param);
+
+        if ($this->formActionType->isEdit()) {
+            Assert::keyExists($this->param, 'id', 'Category ID must be set');
+            $form->addHidden('id', $this->param['id']);
         }
-
-        $form->addText('name', $this->t('form.category.name'))
-            ->setHtmlAttribute('placeholder', '')
-            ->setValue($param['name'] ?? '')
-            ->setRequired();
-
-        $categorySelectOptions = $this->categoryManager->getCategorySelectData();
-        $form->addSelect('parent_id', $this->t('form.category.parent_id'), $categorySelectOptions)
-            ->setValue($this->param['parent_id'] ?? CategoryManager::MAIN_CATEGORY_ID)
-            ->setRequired();
-
-        $form->addText('name_url', $this->t('form.category.name_url'))
-            ->setHtmlAttribute('placeholder', '')
-            ->setValue($param['name_url'] ?? '');
-
-        $form->addText('title', $this->t('form.category.title'))
-            ->setHtmlAttribute('placeholder', '')
-            ->setValue($param['title'] ?? '');
-
-        $form->addText('description', $this->t('form.category.description'))
-            ->setHtmlAttribute('placeholder', '')
-            ->setValue($param['description'] ?? '');
-
-        $form->addTextArea('body', $this->t('form.category.body'), null, 5)
-            ->setHtmlAttribute('placeholder', '')
-            ->setValue($param['body'] ?? '');
-
-        $form->addCheckbox('hidden', $this->t('form.category.hidden'))
-            ->setValue($param['hidden'] ?? 0);
 
         $form->addSubmit('save');
 
@@ -81,7 +69,6 @@ class CategoryForm extends BaseControl
     public function process(Form $form, ArrayHash $values): void
     {
         $data = (array)$values;
-        $data['hidden'] = $data['hidden'] ? '1' : '0';
 
         if (empty($data['name_url'])) {
             $data['name_url'] = StringHelper::webalize($data['name']);
@@ -106,11 +93,11 @@ class CategoryForm extends BaseControl
         }
 
         try {
-            if ($this->origin == self::OriginCreate) {
+            if ($this->formActionType->isCreate()) {
                 unset($data['id']);
                 $this->categoryManager->create($data);
                 call_user_func($this->onSuccess, $this->t('success.form.category-created'), 1);
-            } elseif ($this->origin == self::OriginEdit) {
+            } elseif ($this->formActionType->isEdit()) {
                 $this->categoryManager->update((int) $data['id'], $data);
                 call_user_func($this->onSuccess, $this->t('success.form.category-saved'), $values['page'] ?? 1);
             } else {
@@ -118,7 +105,7 @@ class CategoryForm extends BaseControl
                 return;
             }
         } catch (CategoryException $e) {
-            call_user_func($this->onError, $e->getMessage()); // TODO: Translation based on the error codes
+            call_user_func($this->onError, $e->getMessage()); // TODO: Translations
         }
     }
 
@@ -128,13 +115,8 @@ class CategoryForm extends BaseControl
         $this->getTemplate()->render();
     }
 
-    public function setOrigin(string $origin): void
+    public function setFormActionType(FormActionType $formActionType): void
     {
-        $this->origin = $origin;
-    }
-
-    public function setCategoryManager(CategoryManager $categoryManager): void
-    {
-        $this->categoryManager = $categoryManager;
+        $this->formActionType = $formActionType;
     }
 }

@@ -6,12 +6,12 @@ namespace App\Models\UrlGenerator;
 
 use App\Exception\ArticleException;
 use App\Exception\CategoryException;
-use App\Models\Article\ArticleManager;
-use App\Models\Category\CategoryManager;
-use App\Models\Config\ConfigManager;
-use App\Models\Config\ConfigTrait;
 use App\Models\Helpers\ArrayHelper;
 use App\Models\Helpers\StringHelper;
+use App\Service\Article\ArticleService;
+use App\Service\Category\CategoryService;
+use App\Service\Config\ConfigService;
+use App\Trait\ConfigTrait;
 use Nette\Database\Explorer;
 
 class UrlGenerator
@@ -20,7 +20,7 @@ class UrlGenerator
 
     public function __construct(
         protected Explorer $db,
-        protected ConfigManager $configManager
+        protected ConfigService $configService,
     ) {
     }
 
@@ -60,7 +60,7 @@ class UrlGenerator
      */
     public function generateCategoryUrl(int $categoryId): string
     {
-        $result = $this->db->table(CategoryManager::TABLE_NAME)
+        $result = $this->db->table(CategoryService::TABLE_NAME)
             ->order('position')
             ->fetchAll();
 
@@ -96,7 +96,7 @@ class UrlGenerator
      */
     public function generateArticleUrl(int $articleId): string
     {
-        $article = $this->db->table(ArticleManager::TABLE_NAME)
+        $article = $this->db->table(ArticleService::TABLE_NAME)
             ->select('name_url, category_id')
             ->where('id', $articleId)
             ->fetch();
@@ -111,7 +111,7 @@ class UrlGenerator
         $nameUrl = $article['name_url'];
         $categoryId = $article['category_id'];
 
-        if ($categoryId == CategoryManager::MAIN_CATEGORY_ID) {
+        if ($categoryId == CategoryService::MAIN_CATEGORY_ID) {
             if ($this->c('DEFAULT_PAGE') == $nameUrl) {
                 return '';
             } else {
@@ -157,7 +157,7 @@ class UrlGenerator
     {
         $newNameUrl = $counter > 0 ? "{$baseNameUrl}-{$counter}" : $baseNameUrl;
 
-        $query = $this->db->table(ArticleManager::TABLE_NAME)
+        $query = $this->db->table(ArticleService::TABLE_NAME)
             ->where('name_url', $newNameUrl);
 
         if ($ignoreId !== null) {

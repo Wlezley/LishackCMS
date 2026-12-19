@@ -10,6 +10,7 @@ use App\Components\Admin\TranslationForm\ITranslationFormFactory;
 use App\Components\Admin\TranslationForm\TranslationForm;
 use App\Components\Admin\TranslationList\ITranslationListFactory;
 use App\Components\Admin\TranslationList\TranslationList;
+use App\Enum\FormActionType;
 use App\Exception\TranslatorException;
 use Nette\Application\UI\Template;
 use Nette\Bridges\ApplicationLatte\DefaultTemplate;
@@ -30,27 +31,26 @@ class TranslationPresenter extends SecuredPresenter
 
     public function renderDefault(int $page = 1, ?string $lang = null, ?string $search = null): void
     {
-        $lang = $lang ?? $this->languageService->getDefaultLanguage($this->c('DEFAULT_LANG'));
-
         try {
-            $languageDto = $this->languageService->getLanguage($lang);
+            $language = $this->languageService->getLanguage($lang);
         } catch (TranslatorException) {
             $this->redirect('Translation:');
         }
 
-        $this->template->title .= ' - ' . $languageDto->name . ($languageDto->default ? ' (' . $this->t('default') . ')' : '');
+        $this->template->title .= ' - ' . $language->getName() . ($language->isDefault() ? ' (' . $this->t('default') . ')' : '');
 
-        $this->template->lang = $lang;
-        $this->template->langList = $this->languageService->getAvailableLanguages(false);
+        $this->template->lang = $language->getCode();
+        $this->template->language = $language;
+        $this->template->availableLanguages = $this->languageService->getAvailableLanguages(false);
         $this->template->search = $search;
     }
 
     public function renderEditor(string $lang = ''): void
     {
         $availableLanguages = $this->languageService->getAvailableLanguages(false);
-        $defaultLanguage = $this->languageService->getDefaultLanguage($this->c('DEFAULT_LANG'));
+        $defaultLanguage = $this->languageService->getDefaultLanguage();
 
-        if (empty($lang) || $lang == $defaultLanguage || !array_key_exists($lang, $availableLanguages)) {
+        if (empty($lang) || $lang === $defaultLanguage->getCode() || !array_key_exists($lang, $availableLanguages)) {
             $redirectLanguage = $this->languageService->getSecondaryLanguage();
 
             if ($redirectLanguage) {
@@ -58,7 +58,10 @@ class TranslationPresenter extends SecuredPresenter
             }
         }
 
-        $this->template->title .= ' (' . $availableLanguages[$defaultLanguage]->name . ' » ' . $availableLanguages[$lang]->name . ')';
+        $sourceLanguageName = $availableLanguages[$defaultLanguage->getCode()]->getName();
+        $targetLanguageName = $availableLanguages[$lang]->getName();
+
+        $this->template->title .= ' (' . $sourceLanguageName . ' » ' . $targetLanguageName . ')';
     }
 
     public function renderCreate(string $lang = ''): void
@@ -67,7 +70,7 @@ class TranslationPresenter extends SecuredPresenter
 
     public function renderEdit(string $key, string $lang = ''): void
     {
-        if (!$this->translator->existsInDB($key, null)) {
+        if (!$this->translationService->keyExists($key)) {
             $this->flashMessage($this->tf('translation.key.not-found', $key), 'danger');
             $this->redirect(':default');
         }
@@ -85,7 +88,7 @@ class TranslationPresenter extends SecuredPresenter
 
         // TODO: Permission check
 
-        $this->translator->delete($data['key']);
+        $this->translationService->delete($data['translationKey']);
     }
 
     // ##########################################
@@ -109,21 +112,21 @@ class TranslationPresenter extends SecuredPresenter
         $key = $this->getParameter('key');
 
         if ($key) {
-            $form->setOrigin($form::OriginEdit);
+            $form->setFormActionType(FormActionType::Edit);
 
             $param['key'] = $key;
-            foreach ($this->translator->getTextListByKey($key) as $lang => $text) {
+            foreach ($this->translationService->getTextListByKey($key) as $lang => $text) {
                 $param["text_$lang"] = $text;
             }
 
             $form->setParam($param);
         } else {
-            $form->setOrigin($form::OriginCreate);
+            $form->setFormActionType(FormActionType::Create);
             $form->setQueryParams($this->getHttpRequest()->getQuery());
             $form->setParam($this->getHttpRequest()->getPost('param'));
         }
 
-        $form->setLanguageList(
+        $form->setAvailableLanguages(
             $this->languageService->getAvailableLanguages(false)
         );
 
@@ -145,7 +148,7 @@ class TranslationPresenter extends SecuredPresenter
         $lang = $this->getParameter('lang');
         $control->setParam(['lang' => $lang]);
 
-        $control->setTranslator($this->translator);
+        $control->setTranslationService($this->translationService);
         $control->setLanguageService($this->languageService);
 
         $control->onSuccess = function (string $message, string $lang): void {

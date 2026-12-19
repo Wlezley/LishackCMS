@@ -8,20 +8,21 @@ use App\Components\Admin\DatasetEditor\DatasetEditor;
 use App\Components\Admin\DatasetEditor\IDatasetEditorFactory;
 use App\Components\Admin\DatasetList\DatasetList;
 use App\Components\Admin\DatasetList\IDatasetListFactory;
-use App\Models\Dataset\DatasetCreator;
-use App\Models\Dataset\DatasetManager;
-use App\Models\Dataset\DatasetUpdater;
+use App\Enum\FormActionType;
+use App\Service\Dataset\DatasetCreatorService;
+use App\Service\Dataset\DatasetService;
+use App\Service\Dataset\DatasetUpdaterService;
 
 class DatasetPresenter extends SecuredPresenter
 {
-    /** @var DatasetCreator @inject */
-    public DatasetCreator $datasetCreator;
+    /** @var DatasetCreatorService @inject */
+    public DatasetCreatorService $datasetCreator;
 
-    /** @var DatasetManager @inject */
-    public DatasetManager $datasetManager;
+    /** @var DatasetUpdaterService @inject */
+    public DatasetUpdaterService $datasetUpdater;
 
-    /** @var DatasetUpdater @inject */
-    public DatasetUpdater $datasetUpdater;
+    /** @var DatasetService @inject */
+    public DatasetService $datasetService;
 
     /** @var IDatasetListFactory @inject */
     public IDatasetListFactory $datasetList;
@@ -42,7 +43,7 @@ class DatasetPresenter extends SecuredPresenter
     {
         $this->template->title .= " ID: $id";
 
-        if (!$this->datasetManager->loadDatasetById($id, true)) {
+        if (!$this->datasetService->loadDatasetById($id, true)) {
             $this->flashMessage($this->tf('dataset.id.not-found', (int) $id), 'danger');
             $this->redirect(':default');
         }
@@ -58,7 +59,7 @@ class DatasetPresenter extends SecuredPresenter
 
         // TODO: Permission check
 
-        $this->datasetManager->deleteDataset((int) $data['id']);
+        $this->datasetService->deleteDatasetById((int) $data['id']);
         $this->flashMessage("Dataset ID: {$data['id']} byl odstraněn.", 'info');
     }
 
@@ -83,11 +84,13 @@ class DatasetPresenter extends SecuredPresenter
         $id = $this->getParameter('id');
 
         $control->setDatasetCreator($this->datasetCreator); // TODO: Load it in Manager?
-        $control->setDatasetManager($this->datasetManager);
+        $control->setDatasetService($this->datasetService);
         $control->setDatasetUpdater($this->datasetUpdater); // TODO: Load it in Manager?
 
-        $control->setOrigin(
-            $id ? $control::OriginEdit : $control::OriginCreate
+        $control->setFormActionType(
+            $id
+                ? FormActionType::Edit
+                : FormActionType::Create
         );
 
         $control->onSuccess = function (string $message): void {

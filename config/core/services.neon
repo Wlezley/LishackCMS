@@ -4,42 +4,48 @@ search:
         classes:
             - *Factory
             - *Facade
+            - *Service
+            - *Validator
+            - *Repository
+            - App\Service\**
             - App\Commands\**
 
 extensions:
     console: Contributte\Console\DI\ConsoleExtension(%consoleMode%)
+    nettrine.dbal: Nettrine\DBAL\DI\DbalExtension
+    nettrine.orm: Nettrine\ORM\DI\OrmExtension
+    nettrine.migrations: Nettrine\Migrations\DI\MigrationsExtension
 
 services:
     router: App\Router\RouterFactory::createRouter
     security.passwords: Nette\Security\Passwords(::PASSWORD_BCRYPT, [cost: 12])
     authenticator: App\Models\User\Authenticator
 
+    # Doctrine
+    - App\Doctrine\SchemaAssetsFilter
+
     # Models
-    - App\Models\Article\ArticleManager
-    - App\Models\Category\CategoryManager
-    - App\Models\Config\ConfigManager
-    - App\Models\Helpers\AssetsVersion
+    - App\Models\Helpers\AssetsVersionHelper
     - App\Models\Installer\Installer
-    - App\Models\Redirect\RedirectManager
-    - App\Models\Seo\SitemapGenerator
-    - App\Models\SmsGate\SmsGate(%smsgate.url%, %smsgate.login%, %smsgate.password%, %smsgate.sender_id%, %smsgate.secured_login%)
     - App\Models\Translation\LanguageService
-    - App\Models\Translation\Translator
-    - App\Models\Translation\TranslatorEditor
+    - App\Models\Translation\TranslationCache
+    - App\Models\Translation\TranslationService
     - App\Models\Translation\TranslatorLog
     - App\Models\Translation\TranslatorMaintenanceManager
-    - App\Models\Translation\TranslatorRepository
-    - App\Models\Translation\TranslatorRepositoryCache
     - App\Models\UrlGenerator\UrlGenerator
-    - App\Models\User\UserManager
+
+    # Services
+    - App\Service\Sms\SmsService(%smsgate.url%, %smsgate.login%, %smsgate.password%, %smsgate.sender_id%, %smsgate.secured_login%)
 
     # Dataset
-    - App\Models\Dataset\DatasetCreator
-    - App\Models\Dataset\DatasetManager
-    - App\Models\Dataset\DatasetUpdater
-    - App\Models\Dataset\Repository\ColumnRepository
-    - App\Models\Dataset\Repository\DataRepository
-    - App\Models\Dataset\Repository\DatasetRepository
+    - App\Components\Admin\DatasetSidebar\IDatasetSidebarFactory
+    - App\Components\Admin\DataList\IDataListFactory
+    - App\Components\Admin\DataEditor\IDataEditorFactory
+    - App\Components\Admin\DatasetList\IDatasetListFactory
+    - App\Components\Admin\DatasetEditor\IDatasetEditorFactory
+    - App\Entity\Dataset\DatasetRepository
+    - App\Entity\DatasetColumn\DatasetColumnRepository
+    - App\Entity\DatasetData\DatasetDataRepository
 
     # StorageSystem
     - App\Models\StorageSystem\Storage
@@ -60,3 +66,7 @@ services:
 
     # Components
     - App\Components\Admin\UserList\UserListGrid
+    - App\Components\Admin\ArticleEditor\IArticleEditorFactory
+    - App\Components\Admin\ArticleList\IArticleListFactory
+    - App\Components\Pagination\IPaginationFactory
+    - App\Components\Admin\CategoryForm\ICategoryFormFactory

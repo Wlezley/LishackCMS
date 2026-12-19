@@ -1,7 +1,7 @@
 const path = require('path');
 const webpack = require('webpack');
 const MiniCssExtractPlugin = require("mini-css-extract-plugin");
-const { CleanWebpackPlugin } = require('clean-webpack-plugin');
+const RemoveEmptyScriptsPlugin = require('webpack-remove-empty-scripts');
 
 module.exports = {
   mode: 'production',
@@ -18,6 +18,9 @@ module.exports = {
     filename: '[name].min.js',
     path: path.resolve(__dirname, 'www/assets/tinymce-bundle/dist'),
     clean: true
+  },
+  optimization: {
+    minimize: false
   },
   module: {
     rules: [
@@ -66,15 +69,10 @@ module.exports = {
       "window.jQuery": "jquery",
       jQuery: "jquery"
     }),
+    new RemoveEmptyScriptsPlugin(),
     new MiniCssExtractPlugin({
       filename: '[name].css',
       chunkFilename: '[name].css'
-    }),
-    new CleanWebpackPlugin({
-      cleanStaleWebpackAssets: false,
-      cleanOnceBeforeBuildPatterns: ['scripts.min.js', 'styles.css'],
-      protectWebpackAssets: false,
-      cleanAfterEveryBuildPatterns: ['styles.min.js']
     })
   ]
 };

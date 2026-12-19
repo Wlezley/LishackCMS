@@ -5,128 +5,128 @@ declare(strict_types=1);
 namespace App\Components\Admin\UserForm;
 
 use App\Components\BaseControl;
+use App\Dto\User\UserDTO;
+use App\Enum\FormActionType;
+use App\Enum\UserRoleEnum;
 use App\Exception\UserException;
-use App\Models\User\UserManager;
 use App\Models\User\UserRole;
-use App\Models\User\UserValidator;
+use App\Service\User\UserService;
 use Nette\Application\UI\Form;
+use Nette\Security\User as NetteUser;
 use Nette\Utils\ArrayHash;
 use Webmozart\Assert\Assert;
 
 class UserForm extends BaseControl
 {
-    public const string OriginCreate = 'Create';
-    public const string OriginEdit = 'Edit';
-
-    private string $origin;
-
+    private FormActionType $formActionType;
     private UserRole $editorRole;
+    private int $userId;
+    private bool $readOnly = true;
 
     /** @var callable(string): void */
     public $onSuccess;
-
     /** @var callable(string): void */
     public $onError;
 
     public function __construct(
-        protected \Nette\Security\User $user,
-        protected UserManager $userManager
+        private readonly UserService $userService,
+        private readonly NetteUser $editorUser,
     ) {
-        $this->param = [];
-        $this->editorRole = new UserRole($user);
+        $this->editorRole = new UserRole($this->editorUser);
     }
 
     public function createComponentForm(): Form
     {
-        $param = $this->param;
-
-        if (empty($param)) {
-            $param = [
-                'name' => '',
-                'full_name' => '',
-                'email' => '',
-                'role' => 'user',
-                'deleted' => false,
-                'enabled' => true,
-            ];
-        } else {
-            unset($param['password']);
-            unset($param['password2']);
-        }
-
-        $readOnly = false;
-        if ($this->origin === self::OriginEdit) {
-            Assert::keyExists($param, 'id', 'User ID must be set');
-            Assert::keyExists($param, 'role', 'User role must be set');
-            Assert::string($param['role'], 'User role must be a string');
-            Assert::numeric($param['id'], 'User ID must be a number');
-            $readOnly = $this->isReadOnly($param['id'], $param['role']);
-        }
-
         $form = new Form();
 
         $form->setHtmlAttribute('autocomplete', 'off');
 
-        if (isset($param['id'])) {
-            $form->addHidden('id', $param['id']);
-        }
+        $this->fillParams();
 
-        $form->addText('name', $this->t('login-name'))
+        $form->addText('userName', $this->t('login-name'))
             ->setHtmlAttribute('placeholder', $this->t('login-name'))
             ->setHtmlAttribute('autocomplete', 'off')
-            ->setHtmlAttribute('readonly', $readOnly)
-            ->setValue($param['name'])
+            ->setHtmlAttribute('readonly', $this->readOnly)
             ->setRequired();
 
-        $form->addText('full_name', $this->t('full-name'))
-            ->setHtmlAttribute('placeholder', $this->t('full-name'))
+        $form->addText('firstName', $this->t('first-name'))
+            ->setHtmlAttribute('placeholder', $this->t('first-name'))
             ->setHtmlAttribute('autocomplete', 'off')
-            ->setHtmlAttribute('readonly', $readOnly)
-            ->setValue($param['full_name'])
+            ->setHtmlAttribute('readonly', $this->readOnly)
+            ->setRequired();
+
+        $form->addText('lastName', $this->t('last-name'))
+            ->setHtmlAttribute('placeholder', $this->t('last-name'))
+            ->setHtmlAttribute('autocomplete', 'off')
+            ->setHtmlAttribute('readonly', $this->readOnly)
             ->setRequired();
 
         $form->addEmail('email', $this->t('e-mail'))
             ->setHtmlAttribute('placeholder', $this->t('e-mail'))
             ->setHtmlAttribute('autocomplete', 'off')
-            ->setHtmlAttribute('readonly', $readOnly)
-            ->setValue($param['email']);
+            ->setHtmlAttribute('readonly', $this->readOnly);
 
-        Assert::keyExists($param, 'role', 'User role must be set');
-        Assert::stringNotEmpty($param['role'], 'User role must be a string');
-        $form->addSelect('role', $this->t('permissions'), $this->getRoleSelectList($param['role']))
-            ->setValue($param['role'])
-            ->setDisabled($this->readOnlyRole($param['role']))
+        // TODO: Remove - Debug ONLY !!!
+        bdump($this->param, 'PARAM');
+        bdump($this->editorRole, 'EDITOR ROLE');
+        bdump($this->editorUser, 'EDITOR USER');
+
+        $form->addSelect(
+            name: 'role',
+            label: $this->t('permissions'),
+            items: $this->getRoleSelectList(),
+        )
+//            ->setDisabled($this->readOnlyRole((string) $this->param['role']))
+//            ->setDefaultValue(UserRoleEnum::User->value)
             ->setRequired();
 
         $form->addCheckbox('deleted', $this->t('deleted.user'))
-            ->setDisabled($readOnly)
-            ->setValue($param['deleted']);
+            ->setDisabled($this->readOnly)
+            ->setDefaultValue(false);
 
         $form->addCheckbox('enabled', $this->t('active.user'))
-            ->setDisabled($readOnly)
-            ->setValue($param['enabled']);
+            ->setDisabled($this->readOnly)
+            ->setDefaultValue(true);
 
-        if ($this->origin === self::OriginEdit) {
+        if ($this->formActionType->isEdit()) {
             $form->addCheckbox('change_password', $this->t('password.change'))
-                ->setDisabled($readOnly)
-                ->setValue(false);
+                ->setDisabled($this->readOnly)
+                ->setDefaultValue(false);
+
+            $form->setDefaults($this->param);
         }
 
         $form->addPassword('password', $this->t('password'))
             ->setHtmlAttribute('placeholder', $this->t('password'))
             ->setHtmlAttribute('autocomplete', 'new-password')
-            ->setRequired($this->origin === self::OriginCreate);
+            ->setRequired($this->formActionType->isCreate());
 
         $form->addPassword('password2', $this->t('password.again'))
             ->setHtmlAttribute('placeholder', $this->t('password.again'))
             ->setHtmlAttribute('autocomplete', 'new-password')
-            ->setRequired($this->origin === self::OriginCreate);
+            ->setRequired($this->formActionType->isCreate());
 
-        $form->addSubmit('save', $this->origin === self::OriginEdit ? $this->t('save') : $this->t('create'));
+        if (isset($this->param['id'])) {
+            $form->addHidden('id', $this->param['id']);
+        }
 
-        $form->onSuccess[] = [$this, 'process' . $this->origin]; // @phpstan-ignore-line
+        if ($this->formActionType->isCreate()) {
+            $form->addSubmit('save', $this->t('create'));
+            $form->onSuccess[] = [$this, 'processCreate'];
+        } elseif ($this->formActionType->isEdit()) {
+            $form->addSubmit('save', $this->t('save'));
+            $form->onSuccess[] = [$this, 'processEdit'];
+        } else {
+            throw new \Exception($this->t('error.form.unknown-origin'));
+        }
 
         return $form;
+    }
+
+    // TODO: Check and Rework...
+    public function buildFormItem(): void
+    {
+        $this->template->readOnly = $this->readOnly;
     }
 
     /**
@@ -148,8 +148,17 @@ class UserForm extends BaseControl
         }
 
         try {
-            $userID = $this->userManager->create((array)$values);
-            call_user_func($this->onSuccess, $this->tf('success.form.user-created', $userID));
+            $user = $this->userService->create(
+                userName: $values['userName'],
+                email: $values['email'],
+                password: $values['password'],
+                role: UserRoleEnum::from($values['role']),
+                firstName: $values['firstName'],
+                lastName: $values['lastName'],
+                deleted: (bool) $values['deleted'],
+                enabled: (bool) $values['enabled'],
+            );
+            call_user_func($this->onSuccess, $this->tf('success.form.user-created', $user->getId()));
         } catch (UserException $e) {
             call_user_func($this->onError, $e->getMessage());
         }
@@ -168,19 +177,18 @@ class UserForm extends BaseControl
         }
 
         // TODO: Check user permissions for role settings, check if not READ-ONLY, etc...
-
-        // if ($this->isReadOnly($values['id'], $values['role'])) {
-        //     call_user_func($this->onError, $this->t('error.form.no-permissions.user-edit'));
-        //     return;
-        // }
-        // if ($this->editorRole->isLessOrEqualsThan($values['role'])) {
-        //     call_user_func($this->onError, $this->t('error.form.user-role-elevation'));
-        //     return;
-        // }
+        if ($this->isReadOnly((int) $values['id'], UserRoleEnum::tryFromOrDefault($values['role']))) {
+            call_user_func($this->onError, $this->t('error.form.no-permissions.user-edit'));
+            return;
+        }
+        if ($this->editorRole->isLessOrEqualsThan($values['role'])) {
+            call_user_func($this->onError, $this->t('error.form.user-role-elevation'));
+            return;
+        }
 
         try {
-            $userData = UserValidator::prepareData((array)$values);
-            $this->userManager->update((int)$values['id'], $userData);
+//            $userData = UserValidator::prepareData((array)$values);
+//            $this->userManager->update((int)$values['id'], $userData);
             call_user_func($this->onSuccess, $this->t('success.form.user-saved'));
         } catch (UserException $e) {
             call_user_func($this->onError, $e->getMessage());
@@ -192,64 +200,89 @@ class UserForm extends BaseControl
     public function render(int|string|null $id = null): void
     {
         try {
-            if ($this->origin === self::OriginEdit) {
+            if ($this->formActionType->isEdit()) {
                 if (empty($id)) {
                     throw new \Exception('User ID is missing.');
                 }
 
-                $this->param = $this->userManager->get((int) $id);
-                $this->template->readOnly = $this->isReadOnly($id, $this->param['role']);
+//                $this->param = $this->userManager->get((int) $id);
+//                $this->template->readOnly = $this->isReadOnly($id, $this->param['role']);
             }
         } catch (\Exception $e) {
             call_user_func($this->onError, $e->getMessage());
         }
 
-        $this->getTemplate()->setFile(__DIR__ . '/UserForm' . $this->origin . '.latte');
+        $this->getTemplate()->setFile(__DIR__ . '/UserForm' . $this->formActionType->value . '.latte');
         $this->getTemplate()->render();
     }
 
-    public function setOrigin(string $origin): void
+    public function setFormActionType(FormActionType $formActionType): void
     {
-        $this->origin = $origin;
+        $this->formActionType = $formActionType;
     }
 
-    private function isReadOnly(int|string $targetId, string $targetRole): bool
+    public function setUserId(int $userId): void
     {
-        if ($this->user->getId() == $targetId) {
+        $this->userId = $userId;
+    }
+
+    private function fillParams(): void
+    {
+        unset(
+            $this->param['password'],
+            $this->param['password2']
+        );
+
+
+        $this->readOnly = false;
+        if ($this->formActionType->isEdit()) {
+            $user = $this->userService->findByUserId($this->userId);
+            Assert::notNull($user, 'User not found'); // TODO: Use translated message
+
+            $userDto = UserDTO::fromEntity($user);
+            $this->param = $userDto->toArray();
+
+            $this->readOnly = $this->isReadOnly(
+                $user->getId(),
+                $user->getRole(),
+            );
+        }
+    }
+
+    private function isReadOnly(int $targetId, UserRoleEnum $targetRole): bool
+    {
+        if ($this->editorUser->getId() === $targetId) {
             return false;
         }
 
-        return $this->editorRole->isLessOrEqualsThan($targetRole);
+        return $this->editorRole->isLessOrEqualsThan($targetRole->value);
     }
 
-    private function readOnlyRole(?string $targetRole): bool
-    {
-        if (isset($targetRole) && $this->editorRole->isLessOrEqualsThan($targetRole)) {
-            return true;
-        }
-
-        return false;
-    }
+    // TODO: Remove or rework
+//    private function readOnlyRole(?string $targetRole): bool
+//    {
+////        if (isset($targetRole) && $this->editorRole->isLessOrEqualsThan($targetRole)) {
+////            return true;
+////        }
+//
+//        return false;
+//    }
 
     /**
      * @return array<string,string>
+     * @todo: Move to RoleService?
      */
-    private function getRoleSelectList(string $targetRole): array
+    private function getRoleSelectList(): array
     {
-        $userRolesSelect = [];
-        foreach (UserRole::USER_ROLES as $roleName) {
-            $userRolesSelect[$roleName] = $this->t('user.role.' . $roleName);
+        $roleListSelect = [];
+        foreach ($this->editorRole->getLowerList() as $roleName) {
+            $roleListSelect[$roleName] = $this->t('user.role.' . $roleName);
         }
 
-        if ($this->origin === self::OriginEdit && $this->editorRole->isLessOrEqualsThan($targetRole)) {
-            return [$targetRole => $userRolesSelect[$targetRole]];
-        } else {
-            $roleListSelect = [];
-
-            foreach ($this->editorRole->getLowerList() as $roleName) {
-                $roleListSelect[$roleName] = $userRolesSelect[$roleName];
-            }
-            return $roleListSelect;
+        if ($this->editorRole->is(UserRoleEnum::Admin->value)) {
+            $roleListSelect[UserRoleEnum::Admin->value] = $this->t('user.role.' . UserRoleEnum::Admin->value);
         }
+
+        return $roleListSelect;
     }
 }
