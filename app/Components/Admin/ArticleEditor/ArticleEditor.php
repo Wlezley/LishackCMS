@@ -69,7 +69,7 @@ class ArticleEditor extends BaseControl
             }
         } else {
             try {
-                $user = $this->presenter->getUser()->getIdentity();
+                $user = $this->getPresenter()->getUser()->getIdentity();
                 $this->param['user_name'] = $user?->getData()['full_name'] ?? $user?->getData()['user_name'] ?? $this->t('author.system');
             } catch (\Exception $e) {
                 $this->param['user_name'] = $this->t('author.system');
@@ -211,7 +211,7 @@ class ArticleEditor extends BaseControl
             }
         } else {
             unset($data['id']);
-            $data['user_id'] = $this->presenter->getUser()->getId();
+            $data['user_id'] = $this->getPresenter()->getUser()->getId();
             $data['name_url'] = $this->urlGenerator->generateUniqueNameUrl($data['name_url']);
 
             try {

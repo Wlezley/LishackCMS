@@ -56,14 +56,14 @@ class DatasetList extends BaseControl
 
     public function handleDatalist(string $id): void
     {
-        $this->presenter->redirect('Data:', [
+        $this->getPresenter()->redirect('Data:', [
             'datasetId' => $id,
         ]);
     }
 
     public function handleEdit(string $id): void
     {
-        $this->presenter->redirect('Dataset:edit', [
+        $this->getPresenter()->redirect('Dataset:edit', [
             'id' => $id,
             'page' => $this->getPresenter()->getParameter('page', 1),
         ]);

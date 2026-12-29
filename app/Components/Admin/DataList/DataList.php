@@ -59,7 +59,7 @@ class DataList extends BaseControl
 
     public function handleEdit(string $itemId): void
     {
-        $this->presenter->redirect('Data:edit', [
+        $this->getPresenter()->redirect('Data:edit', [
             'datasetId' => $this->getPresenter()->getParameter('datasetId'),
             'itemId' => $itemId,
             'page' => $this->getPresenter()->getParameter('page', 1),

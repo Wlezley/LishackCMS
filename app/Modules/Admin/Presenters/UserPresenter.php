@@ -9,10 +9,10 @@ use App\Components\Admin\UserForm\UserForm;
 use App\Components\Admin\UserList\UserListGrid;
 use App\Entity\User\UserRepositoryInterface;
 use App\Enum\FormActionType;
-use App\Exception\UserException;
 use Contributte\Datagrid\Datagrid;
 use Contributte\Datagrid\Exception\DatagridColumnStatusException;
 use Contributte\Datagrid\Exception\DatagridException;
+use Nette\Application\InvalidPresenterException;
 use Nette\Utils\Json;
 use Webmozart\Assert\Assert;
 
@@ -94,7 +94,7 @@ class UserPresenter extends SecuredPresenter
 
         try {
             $this->userListGrid->setDeletedCallback($data['id'], '1'); // TODO: Move to UserManager (?)
-        } catch (UserException $e) {
+        } catch (InvalidPresenterException $e) {
             $this->sendJson([
                 'status' => 'error',
                 'message' => $e->getMessage(),

@@ -52,7 +52,7 @@ class TranslationList extends BaseControl
 
     public function handleEdit(string $key, ?string $lang = null): void
     {
-        $this->presenter->redirect('Translation:edit', ['key' => $key, 'lang' => $lang]);
+        $this->getPresenter()->redirect('Translation:edit', ['key' => $key, 'lang' => $lang]);
     }
 
     // ##########################################

@@ -55,7 +55,7 @@ class ArticleList extends BaseControl
 
     public function handleEdit(string $id): void
     {
-        $this->presenter->redirect('Article:edit', [
+        $this->getPresenter()->redirect('Article:edit', [
             'id' => $id,
             'page' => $this->getPresenter()->getParameter('page'),
         ]);

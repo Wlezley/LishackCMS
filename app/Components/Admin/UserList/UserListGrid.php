@@ -10,8 +10,6 @@ use App\Entity\User\User;
 use App\Entity\User\UserRepositoryInterface;
 use App\Enum\SortOrderEnum;
 use App\Enum\UserRoleEnum;
-use App\Exception\TranslatorException;
-use App\Exception\UserException;
 use App\Models\User\UserRole;
 use App\Trait\TranslatorTrait;
 use Contributte\Datagrid\Datagrid;
@@ -270,7 +268,6 @@ class UserListGrid extends BaseControl
 
     /**
      * @throws JsonException
-     * @throws TranslatorException
      */
     public function encodeDataCallback(User $item): string
     {
@@ -290,17 +287,17 @@ class UserListGrid extends BaseControl
     }
 
     /**
-     * @throws UserException
      * @throws InvalidPresenterException
-     * @throws TranslatorException
      */
     public function setRoleCallback(string $id, string $role): void
     {
-        if (!isset($this->presenter)) {
+        $presenter = $this->getPresenter();
+
+        if (!isset($presenter)) {
             throw new InvalidPresenterException('Presenter has not been set. Use the setPresenter first.', 1);
         }
 
-        if ($this->presenter->isAjax()) {
+        if ($presenter->isAjax()) {
             $user = $this->userRepository->getById((int) $id);
             Assert::notNull($user, 'User not found.');
 
@@ -308,38 +305,38 @@ class UserListGrid extends BaseControl
                 return;
             // TODO: Fix (current) User data
 //            } elseif ($this->user?->getId() == (int) $id) {
-//                $this->presenter->flashMessage($this->t('user.role-callback.himself'), 'danger');
+//                $presenter->flashMessage($this->t('user.role-callback.himself'), 'danger');
             } elseif ($id == 1) {
-                $this->presenter->flashMessage($this->t('user.role-callback.admin'), 'danger');
+                $presenter->flashMessage($this->t('user.role-callback.admin'), 'danger');
             } elseif ($this->userRole->isLessOrEqualsThan($user->getRole()->value) && $this->userRole->isNot('admin')) {
-                $this->presenter->flashMessage($this->t('user.role-callback.same-role'), 'danger');
+                $presenter->flashMessage($this->t('user.role-callback.same-role'), 'danger');
             } elseif ($this->userRole->isLessOrEqualsThan($role) && $this->userRole->isNot('admin')) {
-                $this->presenter->flashMessage($this->t('user.role-callback.role-elevation'), 'danger');
+                $presenter->flashMessage($this->t('user.role-callback.role-elevation'), 'danger');
             }
 
             try {
                 $user->setRole(UserRoleEnum::from($role));
                 $this->userRepository->save($user);
             } catch (\Exception $e) {
-                $this->presenter->flashMessage($this->t('user.role-callback.update-failed'), 'danger');
+                $presenter->flashMessage($this->t('user.role-callback.update-failed'), 'danger');
             }
 
-            $this->presenter->redrawControl();
+            $presenter->redrawControl();
         }
     }
 
     /**
-     * @throws UserException
      * @throws InvalidPresenterException
-     * @throws TranslatorException
      */
     public function setEnabledCallback(string $id, string $enabled): void
     {
-        if (!isset($this->presenter)) {
+        $presenter = $this->getPresenter();
+
+        if (!isset($presenter)) {
             throw new InvalidPresenterException('Presenter has not been set. Use the setPresenter first.', 1);
         }
 
-        if ($this->presenter->isAjax()) {
+        if ($presenter->isAjax()) {
             $user = $this->userRepository->getById((int) $id);
             Assert::notNull($user, 'User not found.');
 
@@ -349,36 +346,36 @@ class UserListGrid extends BaseControl
                 return;
             // TODO: Fix (current) User data
 //            } elseif ($this->user?->getId() == (int) $id) {
-//                $this->presenter->flashMessage($this->tf('user.enabled-callback.himself', $actionName), 'danger');
+//                $presenter->flashMessage($this->tf('user.enabled-callback.himself', $actionName), 'danger');
             } elseif ($id == 1) {
-                $this->presenter->flashMessage($this->tf('user.enabled-callback.admin', $actionName), 'danger');
+                $presenter->flashMessage($this->tf('user.enabled-callback.admin', $actionName), 'danger');
             } elseif ($this->userRole->isLessOrEqualsThan($user->getRole()->value) && $this->userRole->isNot('admin')) {
-                $this->presenter->flashMessage($this->tf('user.enabled-callback.same-role', $actionName), 'danger');
+                $presenter->flashMessage($this->tf('user.enabled-callback.same-role', $actionName), 'danger');
             }
 
             try {
                 $user->setEnabled($enabled === '1');
                 $this->userRepository->save($user);
             } catch (\Exception $e) {
-                $this->presenter->flashMessage($this->tf('user.enabled-callback.update-failed', $actionName), 'danger');
+                $presenter->flashMessage($this->tf('user.enabled-callback.update-failed', $actionName), 'danger');
             }
 
-            $this->presenter->redrawControl();
+            $presenter->redrawControl();
         }
     }
 
     /**
      * @throws InvalidPresenterException
-     * @throws UserException
-     * @throws TranslatorException
      */
     public function setDeletedCallback(string $id, string $deleted): void
     {
-        if (!isset($this->presenter)) {
+        $presenter = $this->getPresenter();
+
+        if (!isset($presenter)) {
             throw new InvalidPresenterException('Presenter has not been set. Use the setPresenter first.', 1);
         }
 
-        if ($this->presenter->isAjax()) {
+        if ($presenter->isAjax()) {
             $user = $this->userRepository->getById((int) $id);
             Assert::notNull($user, 'User not found.');
 
@@ -388,21 +385,21 @@ class UserListGrid extends BaseControl
                 return;
             // TODO: Fix (current) User data
 //            } elseif ($this->user?->getId() == (int) $id) {
-//                $this->presenter->flashMessage($this->tf('user.deleted-callback.himself', $actionName), 'danger');
+//                $presenter->flashMessage($this->tf('user.deleted-callback.himself', $actionName), 'danger');
             } elseif ($id == 1) {
-                $this->presenter->flashMessage($this->tf('user.deleted-callback.admin', $actionName), 'danger');
+                $presenter->flashMessage($this->tf('user.deleted-callback.admin', $actionName), 'danger');
             } elseif ($this->userRole->isLessOrEqualsThan($user->getRole()->value) && $this->userRole->isNot('admin')) {
-                $this->presenter->flashMessage($this->tf('user.deleted-callback.same-role', $actionName), 'danger');
+                $presenter->flashMessage($this->tf('user.deleted-callback.same-role', $actionName), 'danger');
             }
 
             try {
                 $user->setDeleted($deleted === '1');
                 $this->userRepository->save($user);
             } catch (\Exception $e) {
-                $this->presenter->flashMessage($this->tf('user.deleted-callback.update-failed', $actionName), 'danger');
+                $presenter->flashMessage($this->tf('user.deleted-callback.update-failed', $actionName), 'danger');
             }
 
-            $this->presenter->redrawControl();
+            $presenter->redrawControl();
         }
     }
 }

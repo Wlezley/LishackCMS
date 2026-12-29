@@ -24,7 +24,7 @@ class DatasetSidebar extends BaseControl
 
     public function handleEdit(string $datasetId): void
     {
-        $this->presenter->redirect('Data:default', [
+        $this->getPresenter()->redirect('Data:default', [
             'datasetId' => $datasetId,
         ]);
     }

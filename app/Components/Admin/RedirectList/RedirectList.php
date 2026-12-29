@@ -60,7 +60,7 @@ class RedirectList extends BaseControl
 
     public function handleEdit(string $id): void
     {
-        $this->presenter->redirect('Redirect:edit', [
+        $this->getPresenter()->redirect('Redirect:edit', [
             'id' => $id,
             'page' => $this->getPresenter()->getParameter('page', 1),
         ]);

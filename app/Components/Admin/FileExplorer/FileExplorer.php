@@ -69,11 +69,13 @@ class FileExplorer extends BaseControl
 
     public function handleDeleteFolder(): void
     {
-        if (!$this->presenter->isAjax()) {
-            $this->presenter->redirect('this');
+        $presenter = $this->getPresenter();
+
+        if (!$presenter->isAjax()) {
+            $presenter->redirect('this');
         }
 
-        $data = $this->presenter->getHttpRequest()->getPost();
+        $data = $presenter->getHttpRequest()->getPost();
         bdump($data);
 
         // $this->presenter->redirect('FileExplorer:deleteFolder', [
@@ -83,11 +85,13 @@ class FileExplorer extends BaseControl
 
     public function handleDeleteFile(): void
     {
-        if (!$this->presenter->isAjax()) {
-            $this->presenter->redirect('this');
+        $presenter = $this->getPresenter();
+
+        if (!$presenter->isAjax()) {
+            $presenter->redirect('this');
         }
 
-        $data = $this->presenter->getHttpRequest()->getPost();
+        $data = $presenter->getHttpRequest()->getPost();
         bdump($data);
 
         // $this->presenter->redirect('FileExplorer:deleteFile', [
