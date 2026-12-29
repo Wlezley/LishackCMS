@@ -214,13 +214,14 @@ class DatasetService
         }
 
         $result = [];
-        foreach ($datasets as $dataset) {
+        foreach ($datasets as $dataset) { // TODO: DTO???
             $result[$dataset->getId()] = [
                 'id' => $dataset->getId(),
                 'name' => $dataset->getName(),
                 'slug' => $dataset->getSlug(),
                 'component' => $dataset->getComponent(),
                 'presenter' => $dataset->getPresenter(),
+                'active' => $dataset->isActive(),
                 'deleted' => $dataset->isDeleted(),
             ];
         }
